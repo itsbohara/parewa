@@ -1,8 +1,8 @@
-# Used only by install.py, together with compose.yaml, while it configures Stalwart.
+# Used only by `parewa install`, together with compose.yaml, while it configures Stalwart.
 # Recovery mode stops all mail services and opens only the loopback management port.
 services:
   stalwart:
     environment:
       STALWART_RECOVERY_MODE: "1"
       # A random password that exists only for one installer run.
-      STALWART_RECOVERY_ADMIN: admin:${PAREWA_RECOVERY_PASSWORD:?run install.py instead}
+      STALWART_RECOVERY_ADMIN: admin:${PAREWA_RECOVERY_PASSWORD:?run parewa install instead}

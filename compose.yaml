@@ -30,9 +30,9 @@ services:
     volumes:
       - stalwart-etc:/etc/stalwart
       - stalwart-data:/var/lib/stalwart
-      # Only says where the data store is; install.py configures everything else.
+      # Only says where the data store is; parewa install configures everything else.
       - ./config/stalwart/config.json:/etc/stalwart/config.json:ro
-      # Written by install.py, readable only by the service.
+      # Written by parewa install, readable only by the service.
       - type: bind
         source: ./secrets/relay_password
         target: /run/secrets/relay_password
