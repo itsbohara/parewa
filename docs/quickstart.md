@@ -15,7 +15,7 @@ SES access can take days, so start with step 2 while you prepare the server.
 
 ## 1. Set up the VPS
 1. Create a server with a current Linux distribution. Ask or check that the provider allows **inbound port 25**.
-2. In the provider's firewall, allow inbound TCP 22, 25, 80, 443, 465 and 993, and UDP 443. Allow outbound 443 and 587.
+2. In the provider's firewall, allow inbound TCP 22, 25, 80, 443, 465 and 993, and UDP 443. Allow outbound 443 and 587. Outbound 443 must reach GitHub: Stalwart downloads its web UI (`/admin` and `/account`) from there when it first starts.
 3. Install [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/), plus `git`, `openssl` and Python 3.9 or newer. Check with `sudo docker compose version`.
 4. Note what the provider says about disk encryption. Parewa Mail does not encrypt the disk, and provider encryption does not protect you from the provider or from anyone who controls the server.
 
@@ -108,6 +108,8 @@ sudo cat .env
 ```
 Save the first as a file or a password-manager entry, exactly as printed. Keep the SES SMTP password, the upload secret and the reading credential there too.
 
+You will also change the administrator password in step 7. **Save the new one in the same place.**
+
 ## 6. Finish DNS
 ```sh
 sudo ./check_dns.py
@@ -116,13 +118,13 @@ It prints every record, including this server's two DKIM records (Ed25519 and RS
 
 ## 7. First sign-in and users
 1. Read the first password: `sudo cat secrets/admin_password; echo`.
-2. Open `https://mail.example.com/admin`, sign in as `admin@example.com`, and change the password.
+2. Open `https://mail.example.com/admin`, sign in as `admin@example.com`, and change the password. **Save the new password off the server**: a restore brings it back and deletes `secrets/admin_password`, so no copy of it is left on the server.
 3. Add people under **Management › Directory › Accounts**. They change their own passwords at `https://mail.example.com/account`.
 4. Webmail is at `https://webmail.example.com`. Sign in with the full address.
 
 For a mail app: IMAP `mail.example.com` port 993 (SSL/TLS), SMTP `mail.example.com` port 465 (SSL/TLS), user name the full address. Nothing is configured automatically.
 
-Certificates appear once the A records point at the server. Until then the admin page does not load.
+Certificates appear once the A records point at the server. Until then the admin page does not load. If `/admin` or `/account` answers **404**, see [404 on `/admin` or `/account`](#404-on-admin-or-account).
 
 **Test it:** send a message to an outside address and reply to it. In the sandbox, that address must be verified in SES.
 
@@ -150,7 +152,7 @@ A second server running against the same bucket and relay is live: for a practic
    rm /root/backup_key
    ```
    It asks for the reading credential and for you to type `restore`.
-5. Sign in with the **old** passwords.
+5. Sign in with the **old** passwords: for `admin@example.com`, the one you saved in step 7, as it was when the backup was made.
 
 More options, such as choosing an older backup: [Backup and restore](backup.md).
 
@@ -161,8 +163,22 @@ In `.env` set `RELAY_PROVIDER=smtp`, `RELAY_HOST`, `RELAY_PORT` (587 or 465), `R
 | Symptom | Look at |
 |---|---|
 | Admin page gives 502 or a certificate error | The A records, port 80 open, then `sudo docker compose logs stalwart caddy` |
+| `/admin` or `/account` gives 404 | [The web UI may not have downloaded](#404-on-admin-or-account) |
 | Outgoing mail waits or bounces | `sudo docker compose logs stalwart`; in the sandbox, is the recipient verified? Are region and SMTP credentials right? |
 | Nothing arrives | The MX record, inbound port 25 at the provider |
 | Webmail sign-in stops working for everyone | Too many wrong passwords banned it for up to an hour ([behind the proxy](stack.md#behind-the-proxy)) |
 
 Run `docker compose` commands from `/opt/parewa`.
+
+### 404 on `/admin` or `/account`
+The web UI is not part of the Stalwart image. Stalwart downloads it from GitHub at first start, and answers 404 on these paths if it has no copy. A failed download is the likely cause, though not the only possible one. Check:
+
+1. **The log**, for download or application errors: `sudo docker compose logs stalwart`.
+2. **GitHub access** from the server, including the host GitHub redirects downloads to:
+   ```sh
+   curl -sSfL -o /dev/null https://github.com/stalwartlabs/webui/releases/download/v2/webui.zip && echo ok
+   ```
+   Look at the provider's outbound firewall, DNS and any proxy. `ok` shows that the server can download it, not that the container can.
+3. **Try again** once access works: `sudo docker compose restart stalwart`, wait a minute and reload the page.
+
+If it still answers 404, keep the log and [report it](https://github.com/itsbohara/parewa/issues). These steps have not been tried against a real failed download.
