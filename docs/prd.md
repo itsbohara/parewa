@@ -25,14 +25,20 @@ A fresh VPS plus a domain can follow the guide, exchange mail with Gmail in both
 ## Not in v0.1
 Admin app, own webmail, sending API, encrypted mailboxes, high availability.
 
+## Decisions
+Confirmed by the owner.
+
+| Decision | Outcome |
+|---|---|
+| Is provider disk encryption enough? | Yes for v0.1. State it only when the provider does it, and say that it does not protect against the provider or the admin. |
+| Encryption at rest in v0.1 | Off server-wide. |
+| License | `AGPL-3.0-or-later`. |
+
 ## Open decisions
 Suggestions only; the owner decides.
 
 | Decision | Suggestion |
 |---|---|
-| Is provider disk encryption enough? | Yes for v0.1. State it only when the provider does it, and say that it does not protect against the provider or the admin. |
-| Encryption at rest in v0.1 | Off server-wide until v0.3. |
-| License | `AGPL-3.0-or-later`. |
 | Backup storage for testing | A private S3-compatible bucket outside the VPS, with credentials that can only upload, and a lifecycle rule for old backups. An AWS S3 bucket is the shortest path if SES is already set up. |
 | SES region for testing | One region near the test VPS. Request production access there early, because it is per region. |
 
