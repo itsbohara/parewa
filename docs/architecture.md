@@ -54,10 +54,10 @@ Open source since v1.1.1 ([announcement](https://stalw.art/blog/masked-email-ope
 
 ### Backups (verified)
 With a RocksDB or SQLite data store, Stalwart makes consistent scheduled backups to a directory or S3, with optional encryption. It never deletes old ones. The encryption key also lives inside the backed-up data, so a copy must be kept elsewhere ([backup and restore](https://stalw.art/docs/management/backup/)).
-**v0.1:** use this with the default blob store, so one backup holds everything Stalwart stores. Back up SnappyMail data, Caddy state and installer files separately.
+**v0.1:** use this with the default blob store, so one backup holds everything Stalwart stores. `backup.py` uploads SnappyMail data and `.env` separately; Caddy state is not backed up, because certificates are issued again ([backup](backup.md)).
 
 ## Not yet checked
 - The containers running under Docker, on ARM64 and x86-64.
 - A real remote client address reaching Stalwart through Caddy (see [behind the proxy](stack.md#behind-the-proxy)).
-- The restore procedure on a clean host.
+- The restore procedure on a clean host (tested locally with data removed, not on a new machine).
 - SES bounce, complaint and suppression handling with Stalwart.

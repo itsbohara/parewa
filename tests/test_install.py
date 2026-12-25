@@ -80,9 +80,8 @@ def certificates(tmp):
             "-keyout", f"{tmp}/self.key", "-out", f"{tmp}/self.pem")
 
 
-@unittest.skipUnless(STALWART and CLI and PEBBLE, "set STALWART, STALWART_CLI and PEBBLE")
-class Install(unittest.TestCase):
-    """One installation, exercised in order (test_1, test_2, ...)."""
+class Harness(unittest.TestCase):
+    """A copy of the project with a fake Docker, a test CA and relays."""
 
     @classmethod
     def setUpClass(cls):
@@ -115,6 +114,9 @@ class Install(unittest.TestCase):
             PAREWA_CLI=CLI, STALWART=STALWART, FAKE_DIR=str(cls.fake),
             PAREWA_SERVICE_UID=str(os.getuid()),
             PAREWA_RELAY_SECRET_PATH=f"{cls.project}/secrets/relay_password",
+            PAREWA_BACKUP_SECRET_PATH=f"{cls.project}/secrets/backup_secret_key",
+            PAREWA_BACKUP_KEY_PATH=f"{cls.project}/secrets/backup_key",
+            PAREWA_SYSTEMD_DIR=str(tmp),
             SSL_CERT_FILE=f"{tmp}/ca.pem", RELAY_PASSWORD=PASSWORD)
         cls.settings(cls.good)
 
@@ -177,6 +179,11 @@ class Install(unittest.TestCase):
                 return
             time.sleep(0.1)
         self.fail(f"timed out waiting for {what}\n" + (self.fake / "stalwart.log").read_text()[-3000:])
+
+
+@unittest.skipUnless(STALWART and CLI and PEBBLE, "set STALWART, STALWART_CLI and PEBBLE")
+class Install(Harness):
+    """One installation, exercised in order (test_1, test_2, ...)."""
 
     def test_1_first_install(self):
         result = self.install()

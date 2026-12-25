@@ -1,11 +1,13 @@
 # The stack
 
-Compose file, web routing and installer for v0.1. **The DNS checker and backups are not built, and nothing has run under Docker.** Do not use it for real mail yet.
+Compose file, web routing, installer, DNS checker and backups for v0.1. **Nothing has run under Docker.** Do not use it for real mail yet.
 
 ## Layout
 | Path | What it is |
 |---|---|
 | `install.py` | The installer and relay configuration ([Installing](install.md)) |
+| `check_dns.py` | DNS records and checks ([DNS](dns.md)) |
+| `backup.py`, `restore.py`, `s3.py` | [Backup and restore](backup.md) |
 | `compose.yaml` | Stalwart, Caddy, SnappyMail |
 | `compose.recovery.yaml` | Used by the installer while it configures Stalwart |
 | `config/stalwart/config.json` | Where Stalwart keeps its data |
@@ -13,6 +15,8 @@ Compose file, web routing and installer for v0.1. **The DNS checker and backups 
 | `.env.example` | Names and relay settings (no secrets) |
 | `tests/test_stack.py` | Ports, image pins and routing checks |
 | `tests/test_install.py` | Installer and relay checks against a real Stalwart |
+| `tests/test_backup.py` | Backup and restore against a real Stalwart and a local S3 stand-in |
+| `tests/test_dns.py` | DNS checker against a local DNS server |
 
 ## Versions
 | Image | Version | Platforms used |
@@ -65,14 +69,18 @@ On ARM64, **without Docker**, using the native Stalwart 1.3.2, stalwart-cli 2.0.
 - As a control, run by hand: with Stalwart's stock TLS setting the same self-signed relay received the password on the first retry.
 - Stalwart obtained an HTTP-01 certificate through this Caddyfile while Caddy held its own for the same name; 465 and 993 then served it and verified. Caddy reached Stalwart over verified TLS.
 
-**Not checked:** `install.py` against real Docker (containers, mounts, file ownership, health checks, `--wait`), anything on x86-64, SnappyMail (its settings file was written from its source code, never loaded by it), AWS SES or another real relay, implicit TLS to a relay, Let's Encrypt, and a real remote client address arriving through Caddy.
+- Backups and restore ([details](backup.md#what-has-been-tested)); the DNS checker against a local DNS server, with DKIM keys read from a real Stalwart.
+
+**Not checked:** `install.py`, `backup.py` and `restore.py` against real Docker (containers, mounts, file ownership, health checks, `--wait`), anything on x86-64, SnappyMail (its settings file was written from its source code, never loaded by it), AWS SES or another real relay, a real S3 bucket, the daily 03:00 backup firing by itself, the systemd timer, public DNS, implicit TLS to a relay, Let's Encrypt, and a real remote client address arriving through Caddy.
 
 ## Tests
 ```sh
 python3 tests/test_stack.py     # needs Docker Compose, caddy and openssl
 python3 tests/test_install.py   # needs openssl, stalwart, stalwart-cli and pebble
+python3 tests/test_backup.py    # the same
+python3 tests/test_dns.py       # nothing extra
 ```
-Set `COMPOSE` and `CADDY` for the first, and `STALWART`, `STALWART_CLI` and `PEBBLE` for the second (it is skipped without them).
+Set `COMPOSE` and `CADDY` for the first, and `STALWART`, `STALWART_CLI` and `PEBBLE` for the second for the second and third (their server tests are skipped without them).
 
 ## Sources
 [Stalwart Docker](https://stalw.art/docs/install/platform/docker/), [declarative deployments](https://stalw.art/docs/configuration/declarative-deployments/), [routing](https://stalw.art/docs/mta/outbound/routing/), [outbound TLS](https://stalw.art/docs/mta/outbound/tls/), [reverse proxy](https://stalw.art/docs/server/reverse-proxy/), [ACME challenges](https://stalw.art/docs/server/tls/acme/challenges/), [auto-ban](https://stalw.art/docs/server/auto-ban/), [securing](https://stalw.art/docs/install/security/), [SnappyMail](https://github.com/the-djmaze/snappymail/tree/v3.3.3).

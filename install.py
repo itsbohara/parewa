@@ -15,6 +15,9 @@ API = "http://127.0.0.1:8080"
 SERVICE_UID = int(os.environ.get("PAREWA_SERVICE_UID", "2000"))  # "stalwart" in the image
 # Where compose.yaml mounts secrets/relay_password inside the Stalwart container.
 RELAY_SECRET = os.environ.get("PAREWA_RELAY_SECRET_PATH", "/run/secrets/relay_password")
+BACKUP_SECRET = os.environ.get("PAREWA_BACKUP_SECRET_PATH", "/run/secrets/backup_secret_key")
+BACKUP_KEY = os.environ.get("PAREWA_BACKUP_KEY_PATH", "/run/secrets/backup_key")
+BACKUP_KEY_NAME = "parewa-backup"
 MARKER = "/var/lib/stalwart/.parewa-applied"
 ACME_DIRECTORY = "https://acme-v02.api.letsencrypt.org/directory"
 
@@ -31,6 +34,10 @@ PROMPTS = {
     "ACME_EMAIL": "Contact address for Let's Encrypt",
     "RELAY_PROVIDER": "Outbound relay: ses or smtp",
 }
+
+
+SECRET_VARIABLES = ("RELAY_PASSWORD", "BACKUP_SECRET_ACCESS_KEY", "RESTORE_ACCESS_KEY_ID",
+                    "RESTORE_SECRET_ACCESS_KEY", "PAREWA_ADMIN_PASSWORD", "STALWART_TOKEN")
 
 
 class Failure(Exception):
@@ -69,6 +76,13 @@ def load_settings(path):
         raise Failure("RELAY_PROVIDER must be ses or smtp")
     keys["RELAY_USERNAME"] = "Relay SMTP user name"
     added += [key for key, prompt in keys.items() if ask(env, key, prompt)]
+    if "BACKUP_BUCKET" not in env and sys.stdin.isatty():
+        env["BACKUP_BUCKET"] = input("S3 bucket for encrypted backups (empty: no backups yet): ").strip()
+        added.append("BACKUP_BUCKET")
+    if env.get("BACKUP_BUCKET"):
+        added += [key for key, prompt in (("BACKUP_REGION", "Bucket region (e.g. eu-west-1)"),
+                                          ("BACKUP_ACCESS_KEY_ID", "Upload-only access key ID"))
+                  if ask(env, key, prompt)]
     settings = validate(env)  # before saving, so a typo is asked for again
     if added:
         with path.open("a") as f:
@@ -105,7 +119,29 @@ def validate(env):
         raise Failure("RELAY_USERNAME is not set in .env")
     s.update(relay_host=host, relay_port=int(port), relay_implicit=mode == "implicit",
              relay_username=env["RELAY_USERNAME"])
+    s.update(validate_backup(env, s["mail_hostname"]))
     return s
+
+
+def validate_backup(env, hostname):
+    bucket = env.get("BACKUP_BUCKET", "")
+    if not bucket:
+        return {"backup_bucket": ""}
+    if not re.match(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", bucket):
+        raise Failure(f"BACKUP_BUCKET is not a bucket name: {bucket!r}")
+    region = env.get("BACKUP_REGION", "")
+    if not re.match(r"^[A-Za-z0-9-]+$", region):
+        raise Failure(f"BACKUP_REGION is not a region name: {region!r}")
+    endpoint = env.get("BACKUP_ENDPOINT") or f"https://s3.{region}.amazonaws.com"
+    if not re.match(r"^(https://[A-Za-z0-9.-]+(:\d+)?|http://(127\.0\.0\.1|localhost)(:\d+)?)/?$", endpoint):
+        raise Failure("BACKUP_ENDPOINT must be https://host[:port]")
+    prefix = env.get("BACKUP_PREFIX") or f"{hostname}/"
+    if not re.match(r"^([A-Za-z0-9._-]+/)+$", prefix):
+        raise Failure("BACKUP_PREFIX must end in / and use letters, digits, . _ -")
+    if not env.get("BACKUP_ACCESS_KEY_ID"):
+        raise Failure("BACKUP_ACCESS_KEY_ID is not set in .env")
+    return {"backup_bucket": bucket, "backup_region": region, "backup_endpoint": endpoint.rstrip("/"),
+            "backup_prefix": prefix, "backup_access_key_id": env["BACKUP_ACCESS_KEY_ID"]}
 
 
 # ---------------------------------------------------------------- secrets
@@ -140,22 +176,73 @@ def relay_password(replace):
     return value
 
 
+def backup_secrets(settings, replace):
+    """The encryption key (made once) and the bucket's secret key. Both files always exist,
+    because compose.yaml mounts them."""
+    key_path, secret_path = SECRETS / "backup_key", SECRETS / "backup_secret_key"
+    key = key_path.read_text() if key_path.exists() else ""
+    key = key or base64.b64encode(secrets.token_bytes(32)).decode()
+    write_secret(key_path, key, SERVICE_UID)
+    value = "" if replace or not secret_path.exists() else secret_path.read_text()
+    if settings["backup_bucket"] and not value:
+        value = os.environ.get("BACKUP_SECRET_ACCESS_KEY", "")
+        if not value:
+            if not sys.stdin.isatty():
+                raise Failure("set BACKUP_SECRET_ACCESS_KEY in the environment for this run")
+            value = getpass.getpass("Secret access key for backup uploads (not shown): ")
+        value = value.strip()
+        if not value:
+            raise Failure("the backup secret access key is empty")
+    write_secret(secret_path, value, SERVICE_UID)
+    return key, value
+
+
+def backup_timer(settings):
+    """A daily systemd timer for backup.py (webmail data, and a check on the mail backup)."""
+    override = os.environ.get("PAREWA_SYSTEMD_DIR")
+    directory = Path(override or "/etc/systemd/system")
+    timer = directory / "parewa-backup.timer"
+    live = not override and Path("/run/systemd/system").is_dir()
+    if not settings["backup_bucket"]:
+        if timer.exists():
+            if live:
+                subprocess.run(["systemctl", "disable", "--now", timer.name], check=False)
+            timer.unlink()
+            (directory / "parewa-backup.service").unlink(missing_ok=True)
+        return
+    if not override and not live:
+        print("No systemd here: run backup.py daily yourself, after 03:00 UTC.")
+        return
+    (directory / "parewa-backup.service").write_text(
+        "[Unit]\nDescription=Parewa Mail backup\nAfter=docker.service\n\n"
+        f'[Service]\nType=oneshot\nExecStart="{sys.executable}" "{ROOT / "backup.py"}"\n')
+    timer.write_text("[Unit]\nDescription=Daily Parewa Mail backup\n\n"
+                     "[Timer]\nOnCalendar=*-*-* 03:30:00 UTC\nPersistent=true\n\n"
+                     "[Install]\nWantedBy=timers.target\n")
+    if live:
+        for command in (["daemon-reload"], ["enable", "--now", timer.name]):
+            if subprocess.run(["systemctl", *command]).returncode:
+                raise Failure(f"systemctl {command[0]} failed")
+
+
 # ---------------------------------------------------------------- tools
 
 class Stack:
     def __init__(self, env):
         self.command = shlex.split(os.environ.get("PAREWA_COMPOSE", "docker compose"))
         self.env = dict(os.environ, **env)
-        self.env.pop("RELAY_PASSWORD", None)
+        for key in SECRET_VARIABLES:
+            self.env.pop(key, None)
 
-    def __call__(self, *args, recovery=None, check=True, data=None):
+    def __call__(self, *args, recovery=None, check=True, data=None, binary=False):
         command, env = [*self.command, "-f", str(ROOT / "compose.yaml")], self.env
         if recovery:
             command += ["-f", str(ROOT / "compose.recovery.yaml")]
             env = dict(env, PAREWA_RECOVERY_PASSWORD=recovery)
-        result = subprocess.run([*command, *args], env=env, input=data, text=True, capture_output=True)
+        result = subprocess.run([*command, *args], env=env, input=data, text=not binary, capture_output=True)
         if check and result.returncode:
-            raise Failure(f"docker compose {' '.join(args)} failed:\n{result.stderr.strip()}")
+            error = result.stderr.decode(errors="replace") if binary else result.stderr
+            raise Failure(f"docker compose {' '.join(args)} failed:\n{error.strip()}")
         return result
 
 
@@ -188,10 +275,11 @@ def cli_binary():
 class Stalwart:
     """stalwart-cli against the recovery listener. The password never goes on a command line."""
 
-    def __init__(self, binary, password):
+    def __init__(self, binary, password, user="admin"):
         self.binary = binary
         self.env = dict(os.environ, STALWART_URL=API, STALWART_USER="admin", STALWART_PASSWORD=password)
-        for key in ("STALWART_TOKEN", "RELAY_PASSWORD"):
+        self.env["STALWART_USER"] = user
+        for key in SECRET_VARIABLES:
             self.env.pop(key, None)
 
     def run(self, *args, data=None):
@@ -222,6 +310,26 @@ class Stalwart:
                 time.sleep(1)
 
 
+def admin_client(settings):
+    """Signs in to the running server as its administrator, for check_dns.py and backup.py."""
+    user = f"{settings['admin_user']}@{settings['mail_domain']}"
+    path = SECRETS / "admin_password"
+    passwords = [os.environ.get("PAREWA_ADMIN_PASSWORD"), path.read_text() if path.exists() else None]
+    binary = cli_binary()
+    for password in filter(None, passwords):
+        client = Stalwart(binary, password, user)
+        try:
+            client.query("Domain", "id")
+            return client
+        except Failure:
+            pass
+    if not sys.stdin.isatty():
+        raise Failure("could not sign in as the administrator; set PAREWA_ADMIN_PASSWORD")
+    client = Stalwart(binary, getpass.getpass(f"Password of {user} (not shown): "), user)
+    client.query("Domain", "id")
+    return client
+
+
 # ---------------------------------------------------------------- configuration
 
 def upsert(kind, match, values):
@@ -232,7 +340,26 @@ def update(kind, values):
     return {"@type": "update", "object": kind, "value": values}
 
 
-def build_plan(s, domain_id=None, acme_id=None, admin_password=None):
+def backup_plan(s, key_id):
+    """Stalwart's own backup: encrypted, uploaded with s3:PutObject only."""
+    if not s["backup_bucket"]:
+        # Turn off what an earlier run set up; leave other people's settings alone.
+        return [update("DataRetention", {"backupTarget": {"@type": "Disabled"}})] if key_id else []
+    plan = []
+    if not key_id:
+        plan.append({"@type": "create", "object": "SymmetricKey", "value": {"parewa-backup-key": {
+            "description": BACKUP_KEY_NAME, "key": {"@type": "File", "filePath": BACKUP_KEY}}}})
+    target = {"@type": "S3", "bucket": s["backup_bucket"], "keyPrefix": s["backup_prefix"],
+              "region": {"@type": "Custom", "url": s["backup_endpoint"], "region": s["backup_region"]},
+              "accessKeyId": {"@type": "Value", "value": s["backup_access_key_id"]},
+              "secretKey": {"@type": "File", "filePath": BACKUP_SECRET}, "allowInvalidCerts": False}
+    plan.append(update("DataRetention", {
+        "backupTarget": target, "backupEncryptionKey": key_id or "#parewa-backup-key",
+        "backupSchedule": {"@type": "Daily", "hour": 3, "minute": 0}, "backupVerify": "full"}))
+    return plan
+
+
+def build_plan(s, domain_id=None, acme_id=None, admin_password=None, key_id=None):
     """The desired state. Objects the admin may have edited are only created if absent."""
     plan = []
     if not acme_id:
@@ -282,10 +409,10 @@ def build_plan(s, domain_id=None, acme_id=None, admin_password=None):
                       "else": "'relay'"},
             "tls": {"match": {}, "else": "'relay'"}}),
     ]
-    return plan
+    return plan + backup_plan(s, key_id)
 
 
-def verify(stalwart):
+def verify(stalwart, settings):
     """Reads the safety settings back before mail services start."""
     tls = stalwart.get("MtaOutboundStrategy")["tls"]
     if tls.get("match") or tls.get("else") != "'relay'":
@@ -296,6 +423,10 @@ def verify(stalwart):
         found = stalwart.query(kind, "id", f"name={name}")
         if len(found) != 1 or stalwart.get(kind, found[0]["id"]).get("allowInvalidCerts") is not False:
             raise Failure(f"{kind} {name} does not enforce certificate checking")
+    if settings["backup_bucket"]:
+        retention = stalwart.get("DataRetention")
+        if retention["backupTarget"]["@type"] != "S3" or not retention.get("backupEncryptionKey"):
+            raise Failure("encrypted backups were not configured")
 
 
 def configure(stack, settings, marker, installed):
@@ -319,10 +450,12 @@ def configure(stack, settings, marker, installed):
             if not path.exists():
                 write_secret(path, base64.b32encode(secrets.token_bytes(15)).decode().lower())
             password = path.read_text()
+        keys = stalwart.query("SymmetricKey", "id,description")
+        key_id = next((k["id"] for k in keys if k.get("description") == BACKUP_KEY_NAME), None)
         print("Applying configuration")
-        plan = build_plan(settings, domain_id, acme_id, password)
+        plan = build_plan(settings, domain_id, acme_id, password, key_id)
         stalwart.run("apply", "--stdin", "--quiet", data="".join(json.dumps(p) + "\n" for p in plan))
-        verify(stalwart)
+        verify(stalwart, settings)
     except BaseException:
         # Never leave recovery mode on. A server that was never configured stays
         # stopped; one that was goes back to serving mail.
@@ -358,6 +491,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--new-relay-password", action="store_true",
                         help="replace the stored relay password (RELAY_PASSWORD, or asked)")
+    parser.add_argument("--new-backup-secret", action="store_true",
+                        help="replace the stored bucket secret key (BACKUP_SECRET_ACCESS_KEY, or asked)")
     parser.add_argument("--force", action="store_true", help="reapply even if nothing changed")
     args = parser.parse_args(argv)
     if not shutil.which(shlex.split(os.environ.get("PAREWA_COMPOSE", "docker"))[0]):
@@ -366,13 +501,14 @@ def main(argv=None):
     SECRETS.mkdir(mode=0o700, exist_ok=True)
     SECRETS.chmod(0o700)
     password = relay_password(args.new_relay_password)
+    backup = backup_secrets(settings, args.new_backup_secret)
     for path in ("config/stalwart/config.json", "config/caddy/Caddyfile"):
         (ROOT / path).chmod(0o644)  # read by unprivileged containers
 
     stack = Stack(env)
     stack("version")
     marker = hashlib.sha256(json.dumps(
-        [settings, password, Path(__file__).read_text()], sort_keys=True).encode()).hexdigest()
+        [settings, password, backup, Path(__file__).read_text()], sort_keys=True).encode()).hexdigest()
     state = SECRETS / "applied"
     current = not args.force and state.exists() and state.read_text() == marker
     if current:
@@ -388,6 +524,7 @@ def main(argv=None):
         configure(stack, settings, marker, installed)
     configure_webmail(stack, settings)
     state.write_text(marker)
+    backup_timer(settings)
 
     print(f"""
 Webmail:  https://{settings['webmail_hostname']}
@@ -396,7 +533,12 @@ User:     {settings['admin_user']}@{settings['mail_domain']}""")
     if (SECRETS / "admin_password").exists():
         print(f"Password: sudo cat {SECRETS / 'admin_password'}   (first password; change it after signing in)")
     print(f"DNS A records for {settings['mail_hostname']} and {settings['webmail_hostname']} "
-          "must point here before certificates can be issued.")
+          "must point here before certificates can be issued.\nAll DNS records: sudo ./check_dns.py")
+    if settings["backup_bucket"]:
+        print(f"Backups: daily. COPY {SECRETS / 'backup_key'} OFF THIS SERVER NOW: "
+              "without it no backup can be restored.")
+    else:
+        print("Backups are OFF: set BACKUP_BUCKET in .env (docs/backup.md) and run this again.")
 
 
 if __name__ == "__main__":

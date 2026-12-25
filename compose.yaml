@@ -39,6 +39,19 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # Backup encryption key and upload secret (empty when backups are off).
+      - type: bind
+        source: ./secrets/backup_key
+        target: /run/secrets/backup_key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/backup_secret_key
+        target: /run/secrets/backup_secret_key
+        read_only: true
+        bind:
+          create_host_path: false
     networks:
       mail:
         ipv4_address: 172.30.25.20

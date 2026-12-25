@@ -47,6 +47,24 @@ def start(mode, password):
     MODE.write_text(mode)
 
 
+def run(rest):
+    """`run`: the service's program (or --entrypoint) on this machine, with -v paths mapped."""
+    mounts, entrypoint = {}, None
+    while rest[0].startswith("-"):
+        flag = rest.pop(0)
+        if flag == "-v":
+            source, target, _ = rest.pop(0).split(":")
+            mounts[target] = source
+        elif flag == "--entrypoint":
+            entrypoint = rest.pop(0)
+    service, args = rest[0], rest[1:]
+    mounts["/etc/stalwart/config.json"] = str(DIR / "config.json")
+    args = [mounts.get(a, a).replace("/var/lib/", f"{DIR}/var/lib/") for a in args]
+    if service == "stalwart":
+        assert not running(), "stalwart must be stopped first"
+    sys.exit(subprocess.run([entrypoint or os.environ["STALWART"], *args]).returncode)
+
+
 def main(args):
     recovery = False
     while args and args[0] == "-f":
@@ -57,8 +75,12 @@ def main(args):
         log.write(f"{'recovery ' if recovery else ''}{command} {' '.join(rest)}\n")
     if command == "up":
         start("recovery" if recovery else "normal", os.environ.get("PAREWA_RECOVERY_PASSWORD"))
-    elif command == "rm":
+    elif command == "rm" or (command == "stop" and "stalwart" in rest):
         stop()
+    elif command == "logs":
+        print((DIR / "stalwart.log").read_text())  # ignores --since
+    elif command == "run":
+        run(rest)
     elif command == "exec":
         rest = [a for a in rest if a != "-T"]
         if rest[0] == "-u":

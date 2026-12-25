@@ -2,7 +2,7 @@
 
 Self-hosted email on your own domain, for a family or small team. *Parewa* means pigeon in Nepali.
 
-**Status: early development.** The Compose stack and installer exist ([docs/install.md](docs/install.md)). They have not yet run under Docker, the DNS checker and backups are not built, and it is not ready for real mail.
+**Status: early development.** The Compose stack, installer, DNS checker and backups exist. They have not yet run under Docker or against a real domain, bucket or relay, and it is not ready for real mail.
 
 ## What it is
 
@@ -14,6 +14,8 @@ Several users and several domains, one admin, on a VPS you control. Parewa Mail 
 
 - [Product](product.md): who it is for and what it promises
 - [Installing](docs/install.md): the installer, relay settings and secrets
+- [DNS records](docs/dns.md): what to publish and how to check it
+- [Backup and restore](docs/backup.md)
 - [The stack](docs/stack.md): layout, versions and what has been checked
 - [Requirements](docs/prd.md): v0.1 requirements, acceptance tests and open decisions
 - [Architecture](docs/architecture.md): components, constraints and verified findings
