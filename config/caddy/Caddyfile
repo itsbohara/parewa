@@ -1,0 +1,34 @@
+# Web traffic only. Stalwart publishes the mail ports itself.
+{
+	email {$ACME_EMAIL}
+}
+
+http://{$MAIL_HOSTNAME} {
+	# Stalwart gets its own certificate (ACME HTTP-01) for the mail ports.
+	# Only the challenge path may reach its plain HTTP listener: during setup
+	# that listener is the unprotected setup wizard.
+	handle /.well-known/acme-challenge/* {
+		reverse_proxy stalwart:8080
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}
+
+{$MAIL_HOSTNAME} {
+	# Stalwart's HTTPS listener, with its certificate verified. It does not
+	# exist during setup or recovery mode, so this answers 502 then.
+	reverse_proxy https://stalwart:443 {
+		transport http {
+			tls_server_name {$MAIL_HOSTNAME}
+		}
+	}
+}
+
+{$WEBMAIL_HOSTNAME} {
+	# SnappyMail treats a query starting with "admin" as its admin panel.
+	@admin vars_regexp {query} ^/*admin
+	respond @admin 403
+
+	reverse_proxy snappymail:8888
+}

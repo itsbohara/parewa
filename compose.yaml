@@ -1,0 +1,117 @@
+# Parewa Mail stack. Settings come from .env (see .env.example and docs/stack.md).
+# Images are pinned by tag and multi-arch index digest (linux/amd64 and linux/arm64).
+# Upgrade by changing both together.
+
+name: parewa
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  stalwart:
+    <<: *defaults
+    image: stalwartlabs/stalwart:v1.3.2@sha256:387e8b7a1ff8b51356c67b7f9df2e4832d6f9015ed17237324a5d0207619028a
+    init: true
+    environment:
+      STALWART_HOSTNAME: ${MAIL_HOSTNAME:?set MAIL_HOSTNAME in .env}
+      STALWART_PUBLIC_URL: https://${MAIL_HOSTNAME}
+    ports:
+      - "25:25"   # SMTP, mail from other servers
+      - "465:465" # submission, implicit TLS
+      - "993:993" # IMAP, implicit TLS
+      # Setup wizard and recovery mode: no password-guessing protection, so
+      # loopback only. Reach it through an SSH tunnel.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+      # Only says where the data store is; install.py configures everything else.
+      - ./config/stalwart/config.json:/etc/stalwart/config.json:ro
+      # Written by install.py, readable only by the service.
+      - type: bind
+        source: ./secrets/relay_password
+        target: /run/secrets/relay_password
+        read_only: true
+        bind:
+          create_host_path: false
+      # Backup encryption key and upload secret (empty when backups are off).
+      - type: bind
+        source: ./secrets/backup_key
+        target: /run/secrets/backup_key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/backup_secret_key
+        target: /run/secrets/backup_secret_key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      mail:
+        ipv4_address: 172.30.25.20
+        # Containers reach Stalwart by its public name, so TLS certificates verify.
+        aliases:
+          - ${MAIL_HOSTNAME}
+
+  caddy:
+    <<: *defaults
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      MAIL_HOSTNAME: ${MAIL_HOSTNAME}
+      WEBMAIL_HOSTNAME: ${WEBMAIL_HOSTNAME:?set WEBMAIL_HOSTNAME in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      mail:
+        ipv4_address: 172.30.25.10
+
+  snappymail:
+    <<: *defaults
+    image: djmaze/snappymail:v3.3.3.1@sha256:fde20b42f6f9fcfdba0b7304abd6d341cb4461943e657e6c5110ca3ef6e3e28f
+    ports:
+      # Admin panel (/?admin), loopback only. Caddy refuses it on the public name.
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - snappymail-data:/var/lib/snappymail
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8888/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      mail:
+        ipv4_address: 172.30.25.30
+
+# Fixed addresses so Stalwart can be told which peers are the proxy and webmail.
+networks:
+  mail:
+    ipam:
+      config:
+        - subnet: 172.30.25.0/24
+
+volumes:
+  stalwart-etc:
+  stalwart-data:
+  caddy-data:
+  caddy-config:
+  snappymail-data:

@@ -10,10 +10,10 @@ Stalwart ── scheduled encrypted backup ──▶ storage outside the VPS
 ```
 
 - **Stalwart Community** (Docker): SMTP in, IMAP, JMAP, accounts, spam filter, queue.
-- **Caddy**: HTTPS for web traffic. Mail ports are published by Stalwart directly, so no custom Caddy build is needed. Caddy's certificate is copied to Stalwart and reloaded on renewal ([Stalwart's Caddy guide](https://stalw.art/docs/server/reverse-proxy/caddy/)).
+- **Caddy**: HTTPS for web traffic. Mail ports are published by Stalwart directly, so no custom Caddy build is needed. Stalwart gets its own certificate with ACME HTTP-01, passed through Caddy on port 80, so no key files are copied ([challenge types](https://stalw.art/docs/server/tls/acme/challenges/), [the stack](stack.md#certificates)).
 - **SnappyMail**: webmail until v0.3.
 - **Relay**: all mail to other domains. Inbound mail arrives directly on port 25.
-- **Installer**: writes `config.json` and applies a plan with `stalwart-cli apply`, which can be repeated safely when it uses only `upsert` and `update` ([declarative deployments](https://stalw.art/docs/configuration/declarative-deployments/)).
+- **Installer**: applies a plan with `stalwart-cli apply` in recovery mode ([`install.py`](install.md)). It can be repeated safely: objects are created only when missing, otherwise upserted or updated ([declarative deployments](https://stalw.art/docs/configuration/declarative-deployments/)).
 
 ## Hosting
 Any VPS, ARM64 or x86-64. Stalwart needs outbound HTTPS on first start to download its web UI and spam rules.
@@ -29,6 +29,7 @@ Checked against official documentation on 2026-12-24 (latest Stalwart release th
 
 ### Disk encryption
 An installer cannot encrypt the disk of a running VPS. Claim disk encryption only if the provider does it. *Design judgement, not a documented fact.*
+**v0.1 (owner decision):** provider disk encryption is enough.
 
 ### Relay TLS (verified)
 By default, after a TLS error Stalwart retries with the `invalid-tls` strategy, which accepts invalid certificates. This applies to relays too and could expose the relay password ([TLS](https://stalw.art/docs/mta/outbound/tls/), [routing](https://stalw.art/docs/mta/outbound/routing/)).
@@ -36,7 +37,7 @@ By default, after a TLS error Stalwart retries with the `invalid-tls` strategy, 
 
 ### Encryption at rest (verified)
 It is in Community and allowed server-wide by default (`atRestEnable`). It is **not** applied to anyone until that account registers a public key and turns it on. Mail encrypted this way cannot be opened in webmail that lacks the private key, and disabling it later does not decrypt stored mail. Headers including the subject stay readable; JMAP drafts and sent copies are not encrypted ([docs](https://stalw.art/docs/encryption/at-rest/), [compare](https://stalw.art/compare/)).
-**Proposal:** set `atRestEnable` off until v0.3.
+**v0.1 (owner decision):** `atRestEnable` off server-wide. `install.py` sets it.
 
 Stalwart also has [blob encryption](https://stalw.art/docs/encryption/blob-store/) with server-held keys, which works with webmail but does not protect against someone controlling the server, and adds little when keys and data share a disk. Not planned for v0.1.
 
@@ -45,7 +46,7 @@ Open source since v1.1.1 ([announcement](https://stalw.art/blog/masked-email-ope
 
 ### SES and DKIM
 - **Verified:** SES replaces any `Date` and `Message-ID` header with its own ([SES header fields](https://docs.aws.amazon.com/ses/latest/dg/header-fields.html)).
-- **Unverified (inference):** Stalwart's DKIM signature may therefore fail on relayed mail if it covers those headers. SES's own DKIM signature for the domain should still pass DMARC. R7 tests this.
+- **Observed locally, SES not yet tried:** Stalwart 1.3.2 signs `Message-ID:Date:Subject:To:From`, and replacing `Date` or `Message-ID` breaks both signatures. SES's own DKIM signature for the domain should still pass DMARC. R7 tests this ([details](v0.1-testing.md#dkim-after-the-ses-relay)).
 
 ### SES account and DNS (verified)
 - Sandbox limits and production access: [AWS](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html).
@@ -53,10 +54,10 @@ Open source since v1.1.1 ([announcement](https://stalw.art/blog/masked-email-ope
 
 ### Backups (verified)
 With a RocksDB or SQLite data store, Stalwart makes consistent scheduled backups to a directory or S3, with optional encryption. It never deletes old ones. The encryption key also lives inside the backed-up data, so a copy must be kept elsewhere ([backup and restore](https://stalw.art/docs/management/backup/)).
-**v0.1:** use this with the default blob store, so one backup holds everything Stalwart stores. Back up SnappyMail data, Caddy state and installer files separately.
+**v0.1:** use this with the default blob store, so one backup holds everything Stalwart stores. `backup.py` uploads SnappyMail data and `.env` separately; Caddy state is not backed up, because certificates are issued again ([backup](backup.md)).
 
 ## Not yet checked
-- Exact image tags for pinning, and a SnappyMail image for ARM64 and x86-64.
-- Client IP addresses as seen by Stalwart behind Caddy (login rate limiting depends on it).
-- The restore procedure on a clean host.
+- The containers running under Docker, on ARM64 and x86-64.
+- A real remote client address reaching Stalwart through Caddy (see [behind the proxy](stack.md#behind-the-proxy)).
+- The restore procedure on a clean host (tested locally with data removed, not on a new machine).
 - SES bounce, complaint and suppression handling with Stalwart.

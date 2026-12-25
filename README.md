@@ -2,7 +2,7 @@
 
 Self-hosted email on your own domain, for a family or small team. *Parewa* means pigeon in Nepali.
 
-**Status: planning.** There is no product code yet and nothing here can be installed.
+**Status: early development.** The Compose stack, installer, DNS checker and backups exist. They have not yet run under Docker or against a real domain, bucket or relay, and it is not ready for real mail.
 
 ## What it is
 
@@ -13,6 +13,12 @@ Several users and several domains, one admin, on a VPS you control. Parewa Mail 
 ## Documents
 
 - [Product](product.md): who it is for and what it promises
+- [Quick start](docs/quickstart.md): VPS, SES, DNS, install, backup and restore
+- [What still needs testing](docs/v0.1-testing.md)
+- [Installing](docs/install.md): the installer, relay settings and secrets
+- [DNS records](docs/dns.md): what to publish and how to check it
+- [Backup and restore](docs/backup.md)
+- [The stack](docs/stack.md): layout, versions and what has been checked
 - [Requirements](docs/prd.md): v0.1 requirements, acceptance tests and open decisions
 - [Architecture](docs/architecture.md): components, constraints and verified findings
 - [Roadmap](docs/roadmap.md): releases
@@ -23,4 +29,4 @@ Several users and several domains, one admin, on a VPS you control. Parewa Mail 
 
 ## License
 
-GNU Affero General Public License, version 3 **or later** (`AGPL-3.0-or-later`). This is proposed and pending the owner's confirmation. The full text is in [LICENSE](LICENSE).
+GNU Affero General Public License, version 3 **or later** (`AGPL-3.0-or-later`). Confirmed by the owner. The full text is in [LICENSE](LICENSE).
