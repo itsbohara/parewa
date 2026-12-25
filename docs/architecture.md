@@ -46,7 +46,7 @@ Open source since v1.1.1 ([announcement](https://stalw.art/blog/masked-email-ope
 
 ### SES and DKIM
 - **Verified:** SES replaces any `Date` and `Message-ID` header with its own ([SES header fields](https://docs.aws.amazon.com/ses/latest/dg/header-fields.html)).
-- **Unverified (inference):** Stalwart's DKIM signature may therefore fail on relayed mail if it covers those headers. SES's own DKIM signature for the domain should still pass DMARC. R7 tests this.
+- **Observed locally, SES not yet tried:** Stalwart 1.3.2 signs `Message-ID:Date:Subject:To:From`, and replacing `Date` or `Message-ID` breaks both signatures. SES's own DKIM signature for the domain should still pass DMARC. R7 tests this ([details](v0.1-testing.md#dkim-after-the-ses-relay)).
 
 ### SES account and DNS (verified)
 - Sandbox limits and production access: [AWS](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html).

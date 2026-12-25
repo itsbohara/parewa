@@ -13,6 +13,8 @@ Several users and several domains, one admin, on a VPS you control. Parewa Mail 
 ## Documents
 
 - [Product](product.md): who it is for and what it promises
+- [Quick start](docs/quickstart.md): VPS, SES, DNS, install, backup and restore
+- [What still needs testing](docs/v0.1-testing.md)
 - [Installing](docs/install.md): the installer, relay settings and secrets
 - [DNS records](docs/dns.md): what to publish and how to check it
 - [Backup and restore](docs/backup.md)

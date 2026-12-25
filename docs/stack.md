@@ -80,7 +80,7 @@ python3 tests/test_install.py   # needs openssl, stalwart, stalwart-cli and pebb
 python3 tests/test_backup.py    # the same
 python3 tests/test_dns.py       # nothing extra
 ```
-Set `COMPOSE` and `CADDY` for the first, and `STALWART`, `STALWART_CLI` and `PEBBLE` for the second for the second and third (their server tests are skipped without them).
+Set `COMPOSE` and `CADDY` for the first, and `STALWART`, `STALWART_CLI` and `PEBBLE` for the second and third (their server tests are skipped without them).
 
 ## Sources
 [Stalwart Docker](https://stalw.art/docs/install/platform/docker/), [declarative deployments](https://stalw.art/docs/configuration/declarative-deployments/), [routing](https://stalw.art/docs/mta/outbound/routing/), [outbound TLS](https://stalw.art/docs/mta/outbound/tls/), [reverse proxy](https://stalw.art/docs/server/reverse-proxy/), [ACME challenges](https://stalw.art/docs/server/tls/acme/challenges/), [auto-ban](https://stalw.art/docs/server/auto-ban/), [securing](https://stalw.art/docs/install/security/), [SnappyMail](https://github.com/the-djmaze/snappymail/tree/v3.3.3).
