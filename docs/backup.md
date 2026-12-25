@@ -4,9 +4,9 @@
 | Data | Who uploads it | When (UTC) | Object names under `<prefix>` |
 |---|---|---|---|
 | Mail, accounts, configuration, DKIM keys, queue | Stalwart's [built-in backup](https://stalw.art/docs/management/backup/) | 03:00 | `backup-<time>/` |
-| Webmail data (SnappyMail) and `.env` | `backup.py`, by systemd timer | 03:30 | `webmail/webmail-<time>.enc` |
+| Webmail data (SnappyMail) and `.env` | `parewa backup`, by systemd timer | 03:30 | `webmail/webmail-<time>.enc` |
 
-Both are encrypted before they leave the server, with the key in `secrets/backup_key`. Stalwart uses AES-256-GCM; `backup.py` uses AES-256-CTR with HMAC-SHA256. Not backed up: `secrets/` and Caddy's certificates (issued again).
+Both are encrypted before they leave the server, with the key in `secrets/backup_key`. Stalwart uses AES-256-GCM; `parewa backup` uses AES-256-CTR with HMAC-SHA256. Not backed up: `secrets/` and Caddy's certificates (issued again).
 
 **Copy `secrets/backup_key` somewhere off the server, such as a password manager.** Without it no backup can be read. The copy inside the backup does not help.
 
@@ -23,40 +23,44 @@ Both are encrypted before they leave the server, with the key in `secrets/backup
 
 A provider that cannot limit a key to uploading still works, but someone who takes over the server can then delete the backups.
 
-Set `BACKUP_BUCKET`, `BACKUP_REGION` and `BACKUP_ACCESS_KEY_ID` (and `BACKUP_ENDPOINT` for other providers) in `.env`, then `sudo ./install.py`.
+Set `BACKUP_BUCKET`, `BACKUP_REGION` and `BACKUP_ACCESS_KEY_ID` (and `BACKUP_ENDPOINT` for other providers) in `.env`, then `sudo ./parewa install`.
 
 ## Check that it works
 ```sh
-sudo ./backup.py --now          # back up both now and wait for the result
+sudo ./parewa backup --now      # back up both now and wait for the result
 systemctl status parewa-backup  # last scheduled run
 ```
-The daily run fails if Stalwart logged no successful backup in 25 hours (expected on the first night if installed between 03:00 and 03:30 UTC). **Nothing emails you**: look from time to time, and try a restore. Without systemd, run `backup.py` daily yourself.
+`--now` starts Stalwart's backup too, which needs the administrator. It uses `secrets/admin_password`; if you changed the password, it asks, or takes `PAREWA_ADMIN_PASSWORD`. Without `--now`, only webmail data and `.env` are uploaded, and Stalwart's last backup is checked.
+
+The daily run fails if Stalwart logged no successful backup in 25 hours (expected on the first night if installed between 03:00 and 03:30 UTC). **Nothing emails you**: look from time to time, and try a restore. Without systemd, run `sudo ./parewa backup` daily yourself, after 03:00 UTC.
 
 Stalwart checks each backup before uploading it, which needs free disk space about the size of the compressed data.
 
 ## Restore
 This **replaces** the server's mail and accounts.
 
-On a new server: install Docker, get this repository, create `.env` with the same settings, point DNS at the server, then:
+On a new server: install Docker, get this repository, run `sudo ./build.sh`, create `.env` with the same settings, point DNS at the server, then:
 ```sh
-sudo ./install.py
-sudo ./restore.py --key-file /path/to/backup_key
-sudo ./check_dns.py
+sudo ./parewa install
+sudo ./parewa restore --key-file /path/to/backup_key
+sudo ./parewa dns
 ```
 It asks for the reading credential (or takes `RESTORE_ACCESS_KEY_ID` and `RESTORE_SECRET_ACCESS_KEY`) and for confirmation. It restores the newest complete backup that your key opens, so backups the new server has made with its own key are skipped. If the key is wrong, nothing is replaced.
 
-- `--list` shows complete backups; `--backup backup-<time>` picks one.
-- `--from <folder>` restores a `backup-<time>` folder you downloaded yourself (mail only).
+- `sudo ./parewa restore --list` shows complete backups; `--backup backup-<time>` picks one.
+- `--from <folder>` (with `--key-file`) restores a `backup-<time>` folder you downloaded yourself (mail only).
+- `--yes` skips the confirmation.
 - Sign in with the **old** passwords. `secrets/admin_password` is removed.
 - Mail that was waiting in the queue at backup time is sent again.
 - The old `.env` is written to `.env.restored` for comparison.
 - Remove the copy of the key from the server afterwards; `secrets/backup_key` now holds it.
 
 ## What has been tested
-On ARM64 without Docker, with the real Stalwart 1.3.2 and a stand-in for `docker compose`:
+On ARM64 without Docker, with the real Stalwart 1.3.2 and a stand-in for `docker compose` (`go test ./cmd/parewa`):
 
 - Backup, removal of all data and secrets, reinstall and restore: the message, account and a webmail file came back.
 - Uploads used only `PUT`. A wrong key was refused. A newer backup made with another key was skipped.
-- Run by hand against [moto](https://github.com/getmoto/moto), an S3 imitation that checks signatures and permissions: an upload-only key could not list, read or delete; backup and restore worked.
+- A webmail archive made by the earlier Python script opens.
+- Run by hand against [moto](https://github.com/getmoto/moto), an S3 imitation that checks signatures and permissions: an upload-only key could not list, read or delete; backup and restore worked. Backups made by the earlier Python scripts restored with `parewa`.
 
 Not tested: a real bucket (AWS or other), real Docker, x86-64, a second machine, large mailboxes, the 03:00 schedule firing by itself, and the systemd timer.

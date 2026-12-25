@@ -2,11 +2,21 @@
 
 Self-hosted email on your own domain, for a family or small team. *Parewa* means pigeon in Nepali.
 
-**Status: early development.** The Compose stack, installer, DNS checker and backups exist. They have not yet run under Docker or against a real domain, bucket or relay, and it is not ready for real mail.
+**Status: early development.** The Compose stack and the `parewa` program (install, DNS check, backup, restore) exist. They have not yet run under Docker or against a real domain, bucket or relay, and it is not ready for real mail.
 
 ## What it is
 
-Several users and several domains, one admin, on a VPS you control. Parewa Mail packages [Stalwart](https://stalw.art) Community with Caddy and a webmail, sends outbound mail through an SMTP relay (AWS SES first), and adds setup, DNS checks and tested backups.
+Several users and several domains, one admin, on a VPS you control. Parewa Mail packages [Stalwart](https://stalw.art) Community with Caddy and a webmail, sends outbound mail through an SMTP relay (AWS SES first), and adds setup, DNS checks and tested backups through one command:
+
+```sh
+sudo ./build.sh          # builds ./parewa inside Docker; no Go needed on the server
+sudo ./parewa install    # install, or apply changes to .env
+sudo ./parewa dns        # print and check the DNS records
+sudo ./parewa backup     # back up webmail data and .env, check the mail backup
+sudo ./parewa restore --key-file /path/to/backup_key
+```
+
+`parewa` is written in Go, and so will be the later admin API ([architecture](docs/architecture.md#languages)).
 
 **Privacy:** standard by default. The admin of a server can read the mail on it. Opt-in encrypted mailboxes are planned for v0.3; they do not exist yet.
 
@@ -15,6 +25,7 @@ Several users and several domains, one admin, on a VPS you control. Parewa Mail 
 - [Product](product.md): who it is for and what it promises
 - [Quick start](docs/quickstart.md): VPS, SES, DNS, install, backup and restore
 - [What still needs testing](docs/v0.1-testing.md)
+- [The `parewa` program](docs/binary.md): commands, building, updating and tests
 - [Installing](docs/install.md): the installer, relay settings and secrets
 - [DNS records](docs/dns.md): what to publish and how to check it
 - [Backup and restore](docs/backup.md)

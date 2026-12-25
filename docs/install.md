@@ -1,11 +1,11 @@
 # Installing
 
-`sudo ./install.py` installs Parewa Mail and, run again, applies changes to `.env`.
+`sudo ./parewa install` installs Parewa Mail and, run again, applies changes to `.env`. Build the program first with `sudo ./build.sh` ([the `parewa` program](binary.md)).
 
 **Not yet run on a real server.** It has been tested without Docker ([what was checked](stack.md#what-has-been-checked)), and no real DNS, bucket or relay. Do not use it for real mail yet.
 
 ## Before you start
-- A server (x86-64 or ARM64) with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/), and Python 3.9 or newer. The installer does not install Docker.
+- A server (x86-64 or ARM64) with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/) and `git`. The installer does not install Docker. Neither Go nor Python is needed.
 - Inbound ports 25, 80, 443, 465 and 993 open. Outbound 443 and your relay's port open.
 - DNS A records for the mail and webmail names pointing at the server. Certificates are not issued until they do. [All records](dns.md).
 - For backups (recommended): an S3-compatible bucket and an [upload-only access key](backup.md#set-up-the-bucket).
@@ -13,11 +13,15 @@
 
 ## Install
 ```sh
-sudo ./install.py
+sudo ./build.sh
+sudo ./parewa install
 ```
-The first run asks for anything missing from `.env`, then for the relay password and, if you name a backup bucket, its secret key. To run it unattended, fill in `.env` (see [.env.example](../.env.example)) and pass `RELAY_PASSWORD` (and `BACKUP_SECRET_ACCESS_KEY`) in the environment.
+The first run asks for anything missing from `.env`, then for the relay password and, if you name a backup bucket, its secret key. To run it unattended, fill in `.env` (see [.env.example](../.env.example)) set `RELAY_PASSWORD` (and `BACKUP_SECRET_ACCESS_KEY`) in the environment from your secret store, and pass them through `sudo`:
+```sh
+sudo --preserve-env=RELAY_PASSWORD,BACKUP_SECRET_ACCESS_KEY ./parewa install
+```
 
-Then run `sudo ./check_dns.py` ([DNS records](dns.md)). **If backups are on, copy `secrets/backup_key` off the server** ([why](backup.md)).
+Then run `sudo ./parewa dns` ([DNS records](dns.md)). **If backups are on, copy `secrets/backup_key` off the server** ([why](backup.md)).
 
 At the end it prints the webmail and admin addresses and the first account. Read its password with `sudo cat secrets/admin_password`, sign in, and change it.
 
@@ -35,11 +39,13 @@ The directory is git-ignored and readable by root only. Keep a copy somewhere sa
 ## Running it again
 | Change | Command |
 |---|---|
-| Nothing | `sudo ./install.py` says "nothing to change" |
-| A setting in `.env`, including another relay | `sudo ./install.py` |
-| The relay password | `sudo ./install.py --new-relay-password` |
-| The bucket's secret key | `sudo ./install.py --new-backup-secret` |
-| Undo edits made in the admin pages to settings below | `sudo ./install.py --force` |
+| Nothing | `sudo ./parewa install` says "nothing to change" |
+| A setting in `.env`, including another relay | `sudo ./parewa install` |
+| The relay password | `sudo ./parewa install --new-relay-password` |
+| The bucket's secret key | `sudo ./parewa install --new-backup-secret` |
+| Undo edits made in the admin pages to settings below | `sudo ./parewa install --force` |
+
+To update Parewa Mail itself: `sudo git pull`, `sudo ./build.sh`, `sudo ./parewa install` ([updating](binary.md#updating)).
 
 When there is something to apply, mail stops for a short time while Stalwart is in recovery mode; senders retry. If applying fails on a server that was installed before, the mail services are started again. On a first install they stay stopped.
 
@@ -52,7 +58,7 @@ Each apply **overwrites** these, so change them in `.env`, not in the admin page
 - Encryption at rest **off server-wide**.
 - Client addresses taken from `X-Forwarded-For`; failed-sign-in bans last one hour.
 - Console logging.
-- If `BACKUP_BUCKET` is set: encrypted [backups](backup.md) daily, and a systemd timer for `backup.py`. Emptying it turns off backups that the installer had set up.
+- If `BACKUP_BUCKET` is set: encrypted [backups](backup.md) daily, and a systemd timer for `parewa backup`. Emptying it turns off backups that the installer had set up.
 
 It creates the domain (with DKIM keys) and the administrator only if they are missing. It adds SnappyMail's settings for the domain if they are missing or name another server. Add people and further domains in the admin pages.
 

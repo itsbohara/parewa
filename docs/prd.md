@@ -33,6 +33,7 @@ Confirmed by the owner.
 | Is provider disk encryption enough? | Yes for v0.1. State it only when the provider does it, and say that it does not protect against the provider or the admin. |
 | Encryption at rest in v0.1 | Off server-wide. |
 | License | `AGPL-3.0-or-later`. |
+| Language of the command line and the later admin API | Go. |
 
 ## Open decisions
 Suggestions only; the owner decides.

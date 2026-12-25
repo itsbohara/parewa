@@ -13,7 +13,13 @@ Stalwart ── scheduled encrypted backup ──▶ storage outside the VPS
 - **Caddy**: HTTPS for web traffic. Mail ports are published by Stalwart directly, so no custom Caddy build is needed. Stalwart gets its own certificate with ACME HTTP-01, passed through Caddy on port 80, so no key files are copied ([challenge types](https://stalw.art/docs/server/tls/acme/challenges/), [the stack](stack.md#certificates)).
 - **SnappyMail**: webmail until v0.3.
 - **Relay**: all mail to other domains. Inbound mail arrives directly on port 25.
-- **Installer**: applies a plan with `stalwart-cli apply` in recovery mode ([`install.py`](install.md)). It can be repeated safely: objects are created only when missing, otherwise upserted or updated ([declarative deployments](https://stalw.art/docs/configuration/declarative-deployments/)).
+- **Installer**: applies a plan with `stalwart-cli apply` in recovery mode ([`parewa install`](install.md)). It can be repeated safely: objects are created only when missing, otherwise upserted or updated ([declarative deployments](https://stalw.art/docs/configuration/declarative-deployments/)).
+
+## Languages
+**Owner decision (2026-12-25):** Go for the command line and for the later admin API.
+
+- **Command line:** [`parewa`](binary.md), one static program with `install`, `dns`, `backup` and `restore` (source in `cmd/parewa`). It runs on the server itself and drives Docker Compose and `stalwart-cli`. It replaced the first Python scripts.
+- **Admin API (v0.2, if built):** Go. Not started.
 
 ## Hosting
 Any VPS, ARM64 or x86-64. Stalwart needs outbound HTTPS on first start to download its web UI and spam rules.
@@ -37,7 +43,7 @@ By default, after a TLS error Stalwart retries with the `invalid-tls` strategy, 
 
 ### Encryption at rest (verified)
 It is in Community and allowed server-wide by default (`atRestEnable`). It is **not** applied to anyone until that account registers a public key and turns it on. Mail encrypted this way cannot be opened in webmail that lacks the private key, and disabling it later does not decrypt stored mail. Headers including the subject stay readable; JMAP drafts and sent copies are not encrypted ([docs](https://stalw.art/docs/encryption/at-rest/), [compare](https://stalw.art/compare/)).
-**v0.1 (owner decision):** `atRestEnable` off server-wide. `install.py` sets it.
+**v0.1 (owner decision):** `atRestEnable` off server-wide. `parewa install` sets it.
 
 Stalwart also has [blob encryption](https://stalw.art/docs/encryption/blob-store/) with server-held keys, which works with webmail but does not protect against someone controlling the server, and adds little when keys and data share a disk. Not planned for v0.1.
 
@@ -54,7 +60,7 @@ Open source since v1.1.1 ([announcement](https://stalw.art/blog/masked-email-ope
 
 ### Backups (verified)
 With a RocksDB or SQLite data store, Stalwart makes consistent scheduled backups to a directory or S3, with optional encryption. It never deletes old ones. The encryption key also lives inside the backed-up data, so a copy must be kept elsewhere ([backup and restore](https://stalw.art/docs/management/backup/)).
-**v0.1:** use this with the default blob store, so one backup holds everything Stalwart stores. `backup.py` uploads SnappyMail data and `.env` separately; Caddy state is not backed up, because certificates are issued again ([backup](backup.md)).
+**v0.1:** use this with the default blob store, so one backup holds everything Stalwart stores. `parewa backup` uploads SnappyMail data and `.env` separately; Caddy state is not backed up, because certificates are issued again ([backup](backup.md)).
 
 ## Not yet checked
 - The containers running under Docker, on ARM64 and x86-64.

@@ -1,10 +1,10 @@
 # DNS records
 
 ```sh
-sudo ./check_dns.py          # print the records, then check them
-sudo ./check_dns.py --print  # print only
+sudo ./parewa dns          # print the records, then check them
+sudo ./parewa dns --print  # print only
 ```
-It only reads DNS, and exits 1 if a record fails. Add the records at your DNS provider yourself. It asks `1.1.1.1` directly over port 53 (change with `--resolver`); a new record can take as long as the old answer's TTL to show.
+It only reads DNS, and exits 1 if a record fails. Add the records at your DNS provider yourself. It asks `1.1.1.1` directly over port 53 (change with `--resolver` or `DNS_RESOLVER`); a new record can take as long as the old answer's TTL to show.
 
 ## Settings in `.env`
 | Setting | What to put |
@@ -36,7 +36,7 @@ Reading this server's DKIM keys needs the administrator. The checker uses `secre
 ## Another domain
 Add it in the admin pages, then:
 ```sh
-sudo ./check_dns.py --domain other.example --ses-dkim-tokens name1,name2,name3
+sudo ./parewa dns --domain other.example --ses-dkim-tokens name1,name2,name3
 ```
 
 ## Not covered

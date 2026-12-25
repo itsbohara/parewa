@@ -2,6 +2,15 @@
 
 One static Go program (x86-64 and ARM64) with the subcommands `install`, `dns`, `backup` and `restore`. It replaces the Python scripts. The server needs neither Python, Go nor the `openssl` command to run it.
 
+| Command | Options | Details |
+|---|---|---|
+| `sudo ./parewa install` | `--force`, `--new-relay-password`, `--new-backup-secret` | [Installing](install.md) |
+| `sudo ./parewa dns` | `--print`, `--domain`, `--ses-dkim-tokens`, `--resolver` | [DNS records](dns.md) |
+| `sudo ./parewa backup` | `--now` | [Backup](backup.md) |
+| `sudo ./parewa restore` | `--key-file`, `--backup`, `--from`, `--list`, `--yes` | [Restore](backup.md#restore) |
+
+`./parewa <command> -h` explains the options. It is written in Go, as the later admin API will be ([languages](architecture.md#languages)).
+
 It lives in the Parewa Mail folder, next to `compose.yaml`, and keeps `.env`, `secrets/` and `.cache/` there.
 
 ## Getting it onto a server
