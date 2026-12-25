@@ -30,6 +30,15 @@ services:
     volumes:
       - stalwart-etc:/etc/stalwart
       - stalwart-data:/var/lib/stalwart
+      # Only says where the data store is; install.py configures everything else.
+      - ./config/stalwart/config.json:/etc/stalwart/config.json:ro
+      # Written by install.py, readable only by the service.
+      - type: bind
+        source: ./secrets/relay_password
+        target: /run/secrets/relay_password
+        read_only: true
+        bind:
+          create_host_path: false
     networks:
       mail:
         ipv4_address: 172.30.25.20
