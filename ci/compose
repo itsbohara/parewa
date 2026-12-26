@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# CI only. `parewa` runs this instead of `docker compose` (PAREWA_COMPOSE): it
+# adds compose.ci.yaml after the project's own files and changes nothing else.
+root=$(cd "$(dirname "$0")/.." && pwd)
+files=()
+while [[ ${1-} == -f ]]; do
+	files+=(-f "$2")
+	shift 2
+done
+[[ ${#files[@]} -gt 0 ]] || files=(-f "$root/compose.yaml")
+exec docker compose "${files[@]}" -f "$root/ci/compose.ci.yaml" "$@"
