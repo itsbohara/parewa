@@ -1,0 +1,59 @@
+# CI only, never used by an installation: a test certificate authority (Pebble),
+# the DNS it looks names up in, and an S3 stand-in (moto) that enforces
+# signatures and permissions. The production services only gain trust in the
+# test CAs. ci/e2e.sh generates everything in ci/run/.
+
+services:
+  stalwart:
+    environment:
+      SSL_CERT_FILE: /ci/bundle.pem
+    volumes:
+      - ./ci/run/bundle.pem:/ci/bundle.pem:ro
+
+  caddy:
+    environment:
+      SSL_CERT_FILE: /ci/bundle.pem
+    volumes:
+      - ./ci/run/bundle.pem:/ci/bundle.pem:ro
+      - ./ci/run/ca.pem:/ci/ca.pem:ro
+      # The production Caddyfile plus two lines naming the test CA.
+      - ./ci/run/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  snappymail:
+    volumes:
+      - ./ci/run/bundle.pem:/etc/ssl/certs/ca-certificates.crt:ro
+
+  challtestsrv:
+    image: ghcr.io/letsencrypt/pebble-challtestsrv:2.10.3@sha256:0152c8cb506e2ecba2900ed47d23932e27e3e6575a7d2c8ef93c7719ee3dea4c
+    # Every name Pebble validates is Caddy.
+    command: ["-defaultIPv4", "172.30.25.10", "-defaultIPv6", "", "-dnsserver", ":8053",
+      "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", ""]
+    networks:
+      mail:
+        ipv4_address: 172.30.25.53
+
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
+    command: ["-config", "/ci/pebble.json", "-dnsserver", "172.30.25.53:8053"]
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"
+      PEBBLE_WFE_NONCEREJECT: "0"
+    volumes:
+      - ./ci/run:/ci:ro
+    networks:
+      mail:
+        ipv4_address: 172.30.25.14
+
+  s3:
+    image: motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+    command: ["-p", "9000", "-c", "/ci/server.pem", "-k", "/ci/server.key"]
+    environment:
+      # The calls ci/s3.py makes to set up; every later one is checked.
+      INITIAL_NO_AUTH_ACTION_COUNT: "7"
+    volumes:
+      - ./ci/run:/ci:ro
+    networks:
+      mail:
+        ipv4_address: 172.30.25.40
+        aliases:
+          - s3.ci.test
