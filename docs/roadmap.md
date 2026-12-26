@@ -3,6 +3,8 @@
 No dates. Each release ships when its exit condition is met.
 
 ## v0.1: deploy kit
+Setup, DNS checks, backup and restore are one Go program, [`parewa`](binary.md).
+
 1. Compose: Stalwart, Caddy, SnappyMail
 2. Re-runnable installer
 3. Relay (SES, generic SMTP) with certificate checking enforced
@@ -14,7 +16,7 @@ No dates. Each release ships when its exit condition is met.
 **Exit:** a fresh VPS plus a domain can follow the guide, exchange mail with Gmail and restore from backup.
 
 ## v0.2: admin app
-Domains, mailboxes, disposable aliases, bounces and suppression.
+Domains, mailboxes, disposable aliases, bounces and suppression. Its API is written in Go ([languages](architecture.md#languages)).
 
 **Gate:** after using v0.1, decide whether it is needed, given Stalwart's own admin and account pages.
 

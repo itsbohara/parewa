@@ -15,8 +15,8 @@ SES access can take days, so start with step 2 while you prepare the server.
 
 ## 1. Set up the VPS
 1. Create a server with a current Linux distribution. Ask or check that the provider allows **inbound port 25**.
-2. In the provider's firewall, allow inbound TCP 22, 25, 80, 443, 465 and 993, and UDP 443. Allow outbound 443 and 587. Outbound 443 must reach GitHub: Stalwart downloads its web UI (`/admin` and `/account`) from there when it first starts.
-3. Install [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/), plus `git`, `openssl` and Python 3.9 or newer. Check with `sudo docker compose version`.
+2. In the provider's firewall, allow inbound TCP 22, 25, 80, 443, 465 and 993, and UDP 443. Allow outbound 443 and 587. Outbound 443 must reach Docker Hub and `proxy.golang.org` (for the build) and GitHub: the installer downloads `stalwart-cli` from there, and Stalwart its web UI (`/admin` and `/account`) when it first starts.
+3. Install [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/), plus `git`. Check with `sudo docker compose version`. Go is not needed on the server.
 4. Note what the provider says about disk encryption. Parewa Mail does not encrypt the disk, and provider encryption does not protect you from the provider or from anyone who controls the server.
 
 Do not rely on `ufw` to restrict the published ports: Docker's published ports [bypass it](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
@@ -80,7 +80,7 @@ cd /opt/parewa
 sudo cp .env.example .env
 sudo nano .env
 ```
-If there is no `install.py` in the folder, the code has not been merged to `main` yet: check out the branch that has it.
+If there is no `build.sh` in the folder, the code has not been merged to `main` yet: check out the branch that has it.
 
 In `.env` set:
 
@@ -97,9 +97,10 @@ In `.env` set:
 
 No passwords or secret keys go in `.env`. Then:
 ```sh
-sudo ./install.py
+sudo ./build.sh
+sudo ./parewa install
 ```
-It asks for the SES SMTP password and the upload key's secret. Running it again is safe. Details: [Installing](install.md).
+`build.sh` compiles the `parewa` program inside Docker ([details](binary.md)). `install` asks for the SES SMTP password and the upload key's secret. Running it again is safe. Details: [Installing](install.md).
 
 **Save these off the server now.** Without them you cannot restore.
 ```sh
@@ -112,9 +113,9 @@ You will also change the administrator password in step 7. **Save the new one in
 
 ## 6. Finish DNS
 ```sh
-sudo ./check_dns.py
+sudo ./parewa dns
 ```
-It prints every record, including this server's two DKIM records (Ed25519 and RSA). Publish those two, wait a few minutes and run it again until nothing fails. It never changes DNS.
+It prints every record, including this server's two DKIM records (Ed25519 and RSA). Publish those two, wait a few minutes and run it again until nothing fails. It never changes DNS. After you change the administrator password (step 7), it asks for the new one.
 
 ## 7. First sign-in and users
 1. Read the first password: `sudo cat secrets/admin_password; echo`.
@@ -131,9 +132,11 @@ Certificates appear once the A records point at the server. Until then the admin
 ## 8. Back up
 Backups run daily: mail, accounts and configuration at 03:00 UTC, webmail data at 03:30. Run one now and check:
 ```sh
-sudo ./backup.py --now
+sudo ./parewa backup --now
 systemctl status parewa-backup   # the last scheduled run
 ```
+`--now` also backs up mail immediately. It asks for the administrator password you set in step 7.
+
 **Nothing emails you when a backup fails.** Check this from time to time, and after the first night.
 
 ## 9. Restore
@@ -142,19 +145,28 @@ Restoring **replaces** all mail and accounts on the server. Practise it once on 
 A second server running against the same bucket and relay is live: for a practice run, do not move DNS to it, and destroy it afterwards.
 
 1. If the old server still runs, stop it: `cd /opt/parewa && sudo docker compose stop`. Mail that arrived after the last backup is not in the backup.
-2. Set up a new server (step 1) and get the code (step 5), with your saved `.env`.
+2. Set up a new server (step 1) and get the code (step 5), with your saved `.env`, and run `sudo ./build.sh`.
 3. Point the two A records at the new address, and set `PUBLIC_IPV4` to it.
 4. Copy your saved backup key to a file on the server, then:
    ```sh
-   sudo ./install.py
-   sudo ./restore.py --key-file /root/backup_key
-   sudo ./check_dns.py
+   sudo ./parewa install
+   sudo ./parewa restore --key-file /root/backup_key
+   sudo ./parewa dns
    rm /root/backup_key
    ```
    It asks for the reading credential and for you to type `restore`.
 5. Sign in with the **old** passwords: for `admin@example.com`, the one you saved in step 7, as it was when the backup was made.
 
 More options, such as choosing an older backup: [Backup and restore](backup.md).
+
+## Updating
+```sh
+cd /opt/parewa
+sudo git pull
+sudo ./build.sh
+sudo ./parewa install
+```
+Run `sudo ./parewa backup --now` first. Mail may pause briefly while the installer applies changes.
 
 ## Another relay instead of SES
 In `.env` set `RELAY_PROVIDER=smtp`, `RELAY_HOST`, `RELAY_PORT` (587 or 465), `RELAY_USERNAME`, `RELAY_SPF` and, if the relay asks for more records, `RELAY_DNS_RECORDS` ([DNS records](dns.md)). Skip the SES steps and records. The relay must offer TLS with a valid certificate.
