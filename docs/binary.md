@@ -64,3 +64,5 @@ Some tests are skipped unless their programs are available (`go test -v` shows w
 | Compose file and Caddy routing | Docker Compose (or `COMPOSE`), `caddy` (or `CADDY`), `openssl` |
 
 The test program stands in for `docker compose`, so none of this exercises real containers.
+
+GitHub Actions ([v01.yml](../.github/workflows/v01.yml)) runs these tests and, with real Docker, [ci/e2e.sh](../ci/e2e.sh): build, install twice, mail, SnappyMail, backup and restore, using a test certificate authority and a local S3 stand-in. The script destroys data and only runs there.

@@ -68,9 +68,11 @@ state() {
 	done
 	sha256sum .env secrets/*
 	stat -c '%n %a %u' secrets secrets/*
-	local kind
+	local kind ids
 	for kind in Domain Account DkimSignature MtaRoute MtaTlsStrategy AcmeProvider SymmetricKey; do
-		echo "$kind $(admin_cli query "$kind" --json --fields id | sort | tr '\n' ' ')"
+		# Assigned first, so a failed query stops the test instead of comparing as empty.
+		ids=$(admin_cli query "$kind" --json --fields id)
+		echo "$kind $(sort <<<"$ids" | tr '\n' ' ')"
 	done
 }
 
@@ -83,9 +85,10 @@ step "test certificate authority, names and settings (test-only)"
 [[ ! -e .env && ! -e secrets ]] || fail ".env or secrets/ already exist: not a clean machine"
 mkdir -p "$run"
 chmod 755 "$run"
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Parewa CI test CA" -keyout "$offline/ca.key" -out "$run/ca.pem" 2>/dev/null
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Parewa CI test CA" \
+	-addext keyUsage=critical,keyCertSign,cRLSign -keyout "$offline/ca.key" -out "$run/ca.pem" 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj /CN=ci-services -keyout "$run/server.key" -out "$offline/server.csr" 2>/dev/null
-printf 'subjectAltName=DNS:pebble,DNS:s3.ci.test,DNS:localhost\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' >"$offline/ext"
+printf 'subjectAltName=DNS:pebble,DNS:s3.ci.test,DNS:localhost\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid\n' >"$offline/ext"
 openssl x509 -req -in "$offline/server.csr" -CA "$run/ca.pem" -CAkey "$offline/ca.key" -CAcreateserial -days 2 \
 	-extfile "$offline/ext" -out "$run/server.pem" 2>/dev/null
 # Throwaway key, read by the unprivileged test containers.
@@ -200,7 +203,9 @@ mail wait bob@example.test ci-from-webmail "Sent Items"
 mail webmail-refused "$webmail" bob@example.test
 
 step "encryption at rest is off"
-admin_cli get Encryption --json | tee /dev/stderr | grep -q '"atRestEnable":false' || fail "encryption at rest is on"
+encryption=$(admin_cli get Encryption --json)
+echo "$encryption"
+[[ $encryption == *'"atRestEnable":false'* ]] || fail "encryption at rest is on"
 # A user can still save the preference. It must have no effect.
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=bob -addext 'subjectAltName=email:bob@example.test' \
 	-addext keyUsage=keyEncipherment -addext extendedKeyUsage=emailProtection \
@@ -251,7 +256,8 @@ cmp -s secrets/backup_key "$offline/backup_key" || fail "the old backup key was 
 mail wait bob@example.test ci-admin-to-bob
 mail wait bob@example.test ci-sent-after-opt-in "Sent Items"
 mail wait admin@example.test ci-bob-to-admin
-admin_cli get Encryption --json | grep -q '"atRestEnable":false' || fail "encryption at rest is on after restore"
+encryption=$(admin_cli get Encryption --json)
+[[ $encryption == *'"atRestEnable":false'* ]] || fail "encryption at rest is on after restore"
 
 step "the restored server still works"
 retry 120 curl -sS -o /dev/null "$webmail/"
