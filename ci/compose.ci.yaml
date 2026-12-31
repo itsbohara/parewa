@@ -50,6 +50,8 @@ services:
     environment:
       # The calls ci/s3.py makes to set up; every later one is checked.
       INITIAL_NO_AUTH_ACTION_COUNT: "7"
+      # Otherwise moto reads the host name s3.ci.test as the bucket "s3".
+      S3_IGNORE_SUBDOMAIN_BUCKETNAME: "true"
     volumes:
       - ./ci/run:/ci:ro
     networks:

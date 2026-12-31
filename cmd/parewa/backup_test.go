@@ -293,9 +293,18 @@ func TestBackupAndRestore(t *testing.T) {
 		wrong := filepath.Join(h.tmp, "wrong_key")
 		os.WriteFile(wrong, []byte(strings.Repeat("A", 43)+"="), 0o600)
 		newKey, newPassword := h.read("secrets/backup_key"), h.admin()
+		stuck := h.parewa(append(slices.Clone(read), "FAKE_UP_FAILS=yes"), "restore", "--key-file", wrong, "--yes")
+		if stuck.code != 1 || !strings.Contains(stuck.stderr, "opens none") ||
+			!strings.Contains(stuck.stderr, "did not start again") ||
+			!strings.Contains(stuck.stderr, "port is already allocated") || h.fake.pid() != 0 {
+			t.Fatal("a failed restart was not reported", stuck)
+		}
 		refused := h.parewa(read, "restore", "--key-file", wrong, "--yes")
 		if refused.code == 0 || !strings.Contains(refused.stderr, "opens none") {
 			t.Fatal(refused)
+		}
+		if strings.Contains(refused.stderr, "did not start") {
+			t.Error(refused)
 		}
 		if h.fake.mode() != "normal" || h.fake.pid() == 0 || h.read("secrets/backup_key") != newKey ||
 			h.admin() != newPassword || len(h.subjects()) != 0 {
