@@ -24,6 +24,8 @@ diagnose() {
 	status=$?
 	if [[ $status != 0 ]]; then
 		step "diagnostics"
+		# Who holds the public ports, should Docker have found one in use.
+		ss -tuanp '( sport = :25 or sport = :80 or sport = :443 or sport = :465 or sport = :993 )' || true
 		"$compose" ps -a || true
 		"$compose" logs --no-color --tail 200 || true
 	fi

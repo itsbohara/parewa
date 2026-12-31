@@ -74,6 +74,10 @@ func (f fake) start(mode, password string) error {
 	if mode == "recovery" {
 		cmd.Env = append(cmd.Env, "STALWART_RECOVERY_MODE=1", "STALWART_RECOVERY_ADMIN=admin:"+password)
 	}
+	// No internet: Stalwart fetches its web UI from GitHub before it opens any
+	// listener, so a slow download delays mail by as long. A closed proxy port
+	// makes it fail at once.
+	cmd.Env = append(cmd.Env, "HTTPS_PROXY=http://127.0.0.1:1", "NO_PROXY=localhost,127.0.0.1")
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -154,6 +158,9 @@ func fakeCompose(args []string) int {
 	}
 	log.Close()
 	switch {
+	case command == "up" && os.Getenv("FAKE_UP_FAILS") != "":
+		fmt.Fprintln(os.Stderr, "port is already allocated")
+		return 1
 	case command == "up":
 		mode := "normal"
 		if recovery {

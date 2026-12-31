@@ -52,7 +52,7 @@ sudo ./parewa install
 sudo ./parewa restore --key-file /path/to/backup_key
 sudo ./parewa dns
 ```
-It asks for the reading credential (or takes `RESTORE_ACCESS_KEY_ID` and `RESTORE_SECRET_ACCESS_KEY`) and for confirmation. It restores the newest complete backup that your key opens, so backups the new server has made with its own key are skipped. If the key is wrong, nothing is replaced.
+It asks for the reading credential (or takes `RESTORE_ACCESS_KEY_ID` and `RESTORE_SECRET_ACCESS_KEY`) and for confirmation. It restores the newest complete backup that your key opens, so backups the new server has made with its own key are skipped. If the key is wrong, nothing is replaced. If a restore fails and the mail services cannot be started again, it prints a `WARNING` with the command to start them.
 
 - `sudo ./parewa restore --list` shows complete backups; `--backup backup-<time>` picks one.
 - `--from <folder>` (with `--key-file`) restores a `backup-<time>` folder you downloaded yourself (mail only).
