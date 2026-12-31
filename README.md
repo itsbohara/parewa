@@ -2,7 +2,7 @@
 
 Self-hosted email on your own domain, for a family or small team. *Parewa* means pigeon in Nepali.
 
-**Status: early development.** The Compose stack and the `parewa` program (install, DNS check, backup, restore) exist. They have not yet run under Docker or against a real domain, bucket or relay, and it is not ready for real mail.
+**Status: early development.** The Compose stack and the `parewa` program (install, DNS check, backup, restore) exist. CI builds, installs, backs up and restores under real Docker on x86-64 and ARM64 GitHub runners, with test stand-ins (not the DNS check or a relay) ([what that covers](docs/v0.1-testing.md#ci-and-the-test-stand-ins)). Nothing has run on a real VPS or against a real domain, bucket or relay, and it is not ready for real mail.
 
 ## What it is
 

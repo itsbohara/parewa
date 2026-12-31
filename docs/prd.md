@@ -8,7 +8,7 @@
 | R3 | Outbound relay: AWS SES first, generic SMTP (host, port, user, password) too | Swapping relay is configuration only; an invalid relay certificate stops delivery, including on retries |
 | R4 | DNS checker | Reports MX, A/AAAA, SPF, DKIM (Stalwart and relay), DMARC and SES custom MAIL FROM (MX and SPF TXT) as pass or fail with the expected value; never edits DNS |
 | R5 | Encrypted, scheduled backups stored off the server | A restore onto a clean VPS brings back accounts, mail and configuration; the key is kept outside the server |
-| R6 | Encryption-at-rest test | With it disabled server-wide, delivered and sent mail stays readable in SnappyMail and no user can turn encryption on |
+| R6 | Encryption-at-rest test | With it disabled server-wide, delivered and sent mail stays readable in SnappyMail and enabling encryption at rest has no effect on stored mail. A user can still save the setting; it would apply if encryption at rest were enabled server-wide later |
 | R7 | DKIM/DMARC test on relayed mail | Gmail's `Authentication-Results` shows DMARC pass; the result of each DKIM signature is recorded |
 | R8 | QA | Fresh-VPS run of the guide on both architectures |
 | R9 | Quick start | Covers VPS, DNS, SES production access, install, first user, backup and restore |

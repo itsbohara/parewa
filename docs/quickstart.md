@@ -2,7 +2,7 @@
 
 From a new server to working mail, with backups. Replace `example.com` with your domain throughout.
 
-**Read first:** Parewa Mail has not yet run under Docker or on a real server, domain or SES account ([what still needs testing](v0.1-testing.md)). Try it on a domain whose mail you can afford to lose.
+**Read first:** Parewa Mail has run under real Docker only in CI, with test stand-ins. It has not run on a real VPS, domain, SES account or bucket ([what still needs testing](v0.1-testing.md)). Try it on a domain whose mail you can afford to lose.
 
 ## What you need
 - A domain whose DNS you can edit. Its mail will move to this server, so do not use a domain that already receives mail elsewhere unless you mean to move it.
@@ -80,8 +80,6 @@ cd /opt/parewa
 sudo cp .env.example .env
 sudo nano .env
 ```
-If there is no `build.sh` in the folder, the code has not been merged to `main` yet: check out the branch that has it.
-
 In `.env` set:
 
 | Setting | Value |
@@ -156,6 +154,8 @@ A second server running against the same bucket and relay is live: for a practic
    ```
    It asks for the reading credential and for you to type `restore`.
 5. Sign in with the **old** passwords: for `admin@example.com`, the one you saved in step 7, as it was when the backup was made.
+
+If the restore stops partway, fix the error and run `sudo ./parewa restore` again: `install` alone does not bring back webmail data.
 
 More options, such as choosing an older backup: [Backup and restore](backup.md).
 

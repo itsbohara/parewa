@@ -2,7 +2,7 @@
 
 `sudo ./parewa install` installs Parewa Mail and, run again, applies changes to `.env`. Build the program first with `sudo ./build.sh` ([the `parewa` program](binary.md)).
 
-**Not yet run on a real server.** It has been tested without Docker ([what was checked](stack.md#what-has-been-checked)), and no real DNS, bucket or relay. Do not use it for real mail yet.
+**Not yet run on a real server.** It has been tested without Docker, and in CI with real Docker and test stand-ins ([what was checked](stack.md#what-has-been-checked)), but with no real DNS, bucket or relay. Do not use it for real mail yet.
 
 ## Before you start
 - A server (x86-64 or ARM64) with [Docker Engine and the Compose plugin](https://docs.docker.com/engine/install/) and `git`. The installer does not install Docker. Neither Go nor Python is needed.

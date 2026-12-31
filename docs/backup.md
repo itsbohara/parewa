@@ -54,7 +54,7 @@ sudo ./parewa dns
 ```
 It asks for the reading credential (or takes `RESTORE_ACCESS_KEY_ID` and `RESTORE_SECRET_ACCESS_KEY`) and for confirmation. It restores the newest complete backup that your key opens, so backups the new server has made with its own key are skipped. If the key is wrong, nothing is replaced.
 
-The mail services are stopped while the data is replaced, and then this server's settings are reapplied. If either part fails or is interrupted, `parewa` tries to start the services again, and prints a `WARNING` with the command to do it if they do not become healthy. If the data was already replaced, fix the error and run `sudo ./parewa install`: until then the restored server may not have this server's settings. `parewa install` on a configured server warns the same way if it cannot restart mail. A killed process or a power cut gives no warning; check with `sudo docker compose ps`.
+The mail services are stopped while the data is replaced, and then this server's settings are reapplied. If either part fails or is interrupted, `parewa` tries to start the services again, and prints a `WARNING` with the command to do it if they do not become healthy. If the data was, or may have been, partly replaced, `parewa` says so: fix the error and run `sudo ./parewa restore` again with the same options. It replaces the data again, including mail received in the meantime. `sudo ./parewa install` alone does not bring back webmail data. If only reapplying the settings failed, the data is all restored: run `sudo ./parewa install`. `parewa install` on a configured server warns the same way if it cannot restart mail. A killed process or a power cut gives no warning; check with `sudo docker compose ps`.
 
 - `sudo ./parewa restore --list` shows complete backups; `--backup backup-<time>` picks one.
 - `--from <folder>` (with `--key-file`) restores a `backup-<time>` folder you downloaded yourself (mail only).
@@ -73,6 +73,7 @@ On ARM64 without Docker, with the real Stalwart 1.3.2 and a stand-in for `docker
 - Uploads used only `PUT`. A wrong key was refused. A newer backup made with another key was skipped.
 - A webmail archive made by the earlier Python script opens.
 - A restore whose reinstall fails or is interrupted leaves mail running, or warns when it cannot be started.
+- A restore that fails at the database, or fails or is interrupted while unpacking webmail data, says to restore again; running it again brought the webmail file back. These failures are imitated by the stand-in.
 - Run by hand against [moto](https://github.com/getmoto/moto), an S3 imitation that checks signatures and permissions: an upload-only key could not list, read or delete; backup and restore worked. Backups made by the earlier Python scripts restored with `parewa`.
 
 Not tested: a real bucket (AWS or other), a second machine, large mailboxes, the 03:00 schedule firing by itself, and the systemd timer.
