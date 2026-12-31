@@ -63,7 +63,7 @@ With a RocksDB or SQLite data store, Stalwart makes consistent scheduled backups
 **v0.1:** use this with the default blob store, so one backup holds everything Stalwart stores. `parewa backup` uploads SnappyMail data and `.env` separately; Caddy state is not backed up, because certificates are issued again ([backup](backup.md)).
 
 ## Not yet checked
-- The containers running under Docker, on ARM64 and x86-64.
+- Anything on a real VPS. Real Docker, on ARM64 and x86-64, has been used only in [CI](v0.1-testing.md#ci-and-the-test-stand-ins).
 - A real remote client address reaching Stalwart through Caddy (see [behind the proxy](stack.md#behind-the-proxy)).
-- The restore procedure on a clean host (tested locally with data removed, not on a new machine).
+- The restore procedure on a clean host (tested with data removed on the same machine, locally and in CI, not on a new machine).
 - SES bounce, complaint and suppression handling with Stalwart.

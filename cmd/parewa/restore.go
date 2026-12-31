@@ -195,8 +195,9 @@ type restoreJob struct {
 }
 
 // replace stops the mail services and puts the backup in their place. If that
-// goes wrong, it starts them again and says so when it cannot. If it succeeds,
-// they stay stopped for the caller to start.
+// goes wrong, it starts them again, says so when it cannot, and says what to run
+// next if data was touched. If it succeeds, they stay stopped for the caller to
+// start.
 func (j *restoreJob) replace() (err error) {
 	staging := filepath.Join(rootDir, ".cache", "restore")
 	if err := os.RemoveAll(staging); err != nil {
@@ -224,17 +225,41 @@ func (j *restoreJob) replace() (err error) {
 	if err := writeSecret(keyFile, j.key, true); err != nil {
 		return err
 	}
-	done := false
+	// This server's settings stop being applied once the database is replaced.
+	// The marker says so before that starts, so that if anything from there on
+	// fails, the next install does not report that there is nothing to change.
+	state := filepath.Join(secretsDir, "applied")
+	applied, err := readSecret(state)
+	if err != nil {
+		return err
+	}
+	done, touched, restored := false, false, false
+	// Printed here because an interrupted run exits without a message.
 	defer func() {
-		if !done {
-			j.stack.startMail()
+		if done {
+			return
 		}
+		j.stack.startMail()
+		switch {
+		case restored:
+			missing := "this server's settings may not have been reapplied"
+			if webmail != nil {
+				missing = "webmail data may not have been restored, and " + missing + ". " +
+					"Only restore brings webmail data back; `parewa install` does not"
+			}
+			fmt.Fprintf(os.Stderr, "The restore did not finish: mail, accounts and configuration were replaced, but %s.\n", missing)
+		case touched:
+			fmt.Fprintln(os.Stderr, "The restore did not finish: mail, accounts and configuration may be partly replaced.")
+		default:
+			return
+		}
+		fmt.Fprintln(os.Stderr, "Fix the error, then run `sudo ./parewa restore` again with the same options. "+
+			"It replaces the data again, including mail received in the meantime.")
 	}()
 	interruptible := call{ctx: ctx}
 	if _, err := j.stack.run(interruptible, "stop", "stalwart", "snappymail"); err != nil {
 		return err
 	}
-	restored := false
 	for _, name := range j.names {
 		var folder string
 		if j.source != "" {
@@ -251,18 +276,18 @@ func (j *restoreJob) replace() (err error) {
 		if ctx.Err() != nil {
 			return errInterrupted
 		}
+		if err := os.WriteFile(state, nil, 0o644); err != nil {
+			return err
+		}
+		touched = true
 		r, err := restoreDatabase(j.stack, interruptible, folder, keyFile)
 		if err != nil {
 			return err
 		}
 		output := string(r.stdout) + string(r.stderr)
 		if !r.failed {
+			restored = true
 			fmt.Println("Restored mail, accounts and configuration from " + name)
-			// This server's settings are no longer applied. If reapplying them fails,
-			// the next install must not report that there is nothing to change.
-			if err := os.WriteFile(filepath.Join(secretsDir, "applied"), nil, 0o644); err != nil {
-				return err
-			}
 			// The restored configuration names this file, so put the old key in it now.
 			if err := writeSecret(filepath.Join(secretsDir, "backup_key"), j.key, true); err != nil {
 				return err
@@ -271,11 +296,15 @@ func (j *restoreJob) replace() (err error) {
 			if err := os.Remove(filepath.Join(secretsDir, "admin_password")); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
-			restored = true
 			break
 		}
 		if !strings.Contains(output, wrongKey) {
 			return failf("restoring %s failed:\n%s", name, strings.TrimSpace(output))
+		}
+		// Stalwart checks the key before it replaces anything.
+		touched = false
+		if err := os.WriteFile(state, []byte(applied), 0o644); err != nil {
+			return err
 		}
 		fmt.Printf("%s was made with another key; trying an older one\n", name)
 	}

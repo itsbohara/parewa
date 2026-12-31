@@ -41,8 +41,19 @@ jobs:
           # The test Stalwart runs as this user and listens on 25-995.
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=25
           set -o pipefail
-          # Some runs take about 30 s for each install, past the 10 m default.
-          go test -count=1 -v -timeout 15m ./... | tee "$RUNNER_TEMP/test.log"
+          # Stalwart asks the system resolver for DNSSEC keys before it listens. A
+          # resolver that does not answer adds about 15 s to each start, the likely
+          # cause of slow runs. The tests get one that answers at once, in their
+          # own mount namespace, so the runner keeps its DNS. See ci/dns-stub.py.
+          python3 -I ci/dns-stub.py "$RUNNER_TEMP/dns-ready" &
+          timeout 10 sh -c 'until [ -e "$0" ]; do sleep 0.1; done' "$RUNNER_TEMP/dns-ready"
+          echo "nameserver 127.0.0.2" >"$RUNNER_TEMP/resolv.conf"
+          # Past the 10 m default: slow runners have needed it.
+          sudo --preserve-env unshare --mount sh -c '
+              mount --bind "$1" /etc/resolv.conf && shift &&
+              exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups "$@"
+            ' sh "$RUNNER_TEMP/resolv.conf" \
+            env "HOME=$HOME" "PATH=$PATH" go test -count=1 -v -timeout 15m ./... | tee "$RUNNER_TEMP/test.log"
           if grep -e '--- SKIP' "$RUNNER_TEMP/test.log"; then
             echo "tests were skipped" >&2
             exit 1

@@ -1,6 +1,6 @@
 # The stack
 
-Compose file, web routing and the `parewa` program (installer, DNS checker, backups) for v0.1. **Nothing has run under Docker.** Do not use it for real mail yet.
+Compose file, web routing and the `parewa` program (installer, DNS checker, backups) for v0.1. **Real Docker has been used only in CI, never on a real VPS.** Do not use it for real mail yet.
 
 ## Layout
 | Path | What it is |
@@ -56,6 +56,8 @@ Clear a ban with `stalwart-cli query BlockedIp`, `delete BlockedIp --ids <id>`, 
 Change tag and digest together, read the release notes, back up first, then run `sudo ./parewa install`.
 
 ## What has been checked
+With real Docker on x86-64 and ARM64 GitHub runners, [CI](v0.1-testing.md#ci-and-the-test-stand-ins) runs `build.sh`, installs twice, checks container health, secret files, certificates from a test authority and `/admin` and `/account`, delivers local mail, uses SnappyMail, and backs up and restores on the same machine.
+
 On ARM64, **without Docker**, using the native Stalwart 1.3.2, stalwart-cli 2.0.2, Caddy 2.11.9, Pebble (a test certificate authority) and Docker Compose 5.8.1 programs:
 
 - `compose.yaml`, with and without the recovery override, parses, and the port, image pin and routing tests pass.
@@ -66,7 +68,7 @@ On ARM64, **without Docker**, using the native Stalwart 1.3.2, stalwart-cli 2.0.
 
 - Backups and restore ([details](backup.md#what-has-been-tested)); the DNS checker against a local DNS server, with DKIM keys read from a real Stalwart.
 
-**Not checked:** `build.sh` and `parewa` against real Docker (containers, mounts, file ownership, health checks, `--wait`), anything on x86-64, SnappyMail (its settings file was written from its source code, never loaded by it), AWS SES or another real relay, a real S3 bucket, the daily 03:00 backup firing by itself, the systemd timer, public DNS, implicit TLS to a relay, Let's Encrypt, and a real remote client address arriving through Caddy.
+**Not checked:** anything on a real VPS, AWS SES or another real relay, delivery through a relay under real Docker, a real S3 bucket, the daily 03:00 backup firing by itself, the systemd timer firing, public DNS, implicit TLS to a relay, Let's Encrypt, and a real remote client address arriving through Caddy.
 
 ## Tests
 ```sh

@@ -299,9 +299,13 @@ func TestBackupAndRestore(t *testing.T) {
 			!strings.Contains(stuck.stderr, "port is already allocated") || h.fake.pid() != 0 {
 			t.Fatal("a failed restart was not reported", stuck)
 		}
+		marker := h.read("secrets/applied")
 		refused := h.parewa(read, "restore", "--key-file", wrong, "--yes")
 		if refused.code == 0 || !strings.Contains(refused.stderr, "opens none") {
 			t.Fatal(refused)
+		}
+		if h.read("secrets/applied") != marker || strings.Contains(refused.stderr, "did not finish") {
+			t.Error("nothing was replaced, so settings are still applied", refused)
 		}
 		if strings.Contains(refused.stderr, "did not start") {
 			t.Error(refused)
@@ -361,6 +365,56 @@ func TestBackupAndRestore(t *testing.T) {
 		if out := h.ok(nil, "install"); strings.Contains(out, "nothing to change") ||
 			!slices.ContainsFunc(h.calls()[calls:], func(c string) bool { return strings.HasPrefix(c, "recovery up") }) {
 			t.Error("the settings were not reapplied", out)
+		}
+	})
+
+	step("a restore that stops after replacing data says to restore again", func(t *testing.T) {
+		password := h.admin() // each restore removes the file
+		defer h.write("secrets/admin_password", password)
+		contacts := h.fake.dir + "/var/lib/snappymail/_data_/contacts.txt"
+		for _, failure := range []string{"FAKE_RESTORE_FAILS=yes", "FAKE_UNPACK_FAILS=yes", "FAKE_UNPACK_FAILS=interrupt"} {
+			h.write("secrets/applied", "applied before this restore")
+			os.Remove(contacts)
+			r := h.parewa(append(slices.Clone(read), failure), "restore", "--key-file", oldKey, "--yes")
+			if r.code == 0 || h.fake.pid() == 0 || h.fake.mode() != "normal" {
+				t.Fatal(failure, "mail was left down", r)
+			}
+			if !strings.Contains(r.stderr, "`sudo ./parewa restore` again") {
+				t.Error(failure, "does not say what to run", r)
+			}
+			webmail := strings.Contains(r.stderr, "webmail data may not have been restored")
+			if webmail != strings.HasPrefix(failure, "FAKE_UNPACK") {
+				t.Error(failure, r)
+			}
+			if h.read("secrets/applied") != "" {
+				t.Error(failure, "a plain install would say there is nothing to change")
+			}
+		}
+		h.ok(read, "restore", "--key-file", oldKey, "--yes")
+		if h.fakeFile("var/lib/snappymail/_data_/contacts.txt") != "webmail-only-data" {
+			t.Error("running restore again did not bring webmail data back")
+		}
+	})
+
+	step("mail that is unhealthy after the settings were applied", func(t *testing.T) {
+		for _, failure := range []string{"once", "always"} {
+			r := h.parewa([]string{"FAKE_WAIT_FAILS=" + failure}, "install", "--force")
+			if r.code == 0 || !strings.Contains(r.stdout, "Starting the mail services") ||
+				!strings.Contains(r.stderr, "container is unhealthy") {
+				t.Fatal(failure, "did not fail after applying", r)
+			}
+			if warned := strings.Contains(r.stderr, "mail may be down"); warned != (failure == "always") {
+				t.Error(failure, "wrong warning", r)
+			}
+			if failure == "once" && (h.fake.pid() == 0 || h.fake.mode() != "normal") {
+				t.Error("mail was not started again", r)
+			}
+			if h.read("secrets/applied") != "" {
+				t.Error(failure, "the settings count as applied")
+			}
+		}
+		if out := h.ok(nil, "install"); strings.Contains(out, "nothing to change") || h.fake.mode() != "normal" {
+			t.Error(out)
 		}
 	})
 
