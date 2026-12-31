@@ -6,6 +6,8 @@ package main
 // 25, 143-995, 8080:
 //   STALWART=/path/stalwart STALWART_CLI=/path/stalwart-cli PEBBLE=/path/pebble go test ./cmd/parewa
 // Those tests are skipped when the variables are not set.
+// Stalwart asks the system resolver for DNSSEC keys before it listens: a
+// resolver that does not answer adds about 15 s to each start (ci/dns-stub.py).
 
 import (
 	"bufio"

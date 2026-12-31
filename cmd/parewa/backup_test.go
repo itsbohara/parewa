@@ -373,7 +373,7 @@ func TestBackupAndRestore(t *testing.T) {
 		defer h.write("secrets/admin_password", password)
 		contacts := h.fake.dir + "/var/lib/snappymail/_data_/contacts.txt"
 		for _, failure := range []string{"FAKE_RESTORE_FAILS=yes", "FAKE_UNPACK_FAILS=yes", "FAKE_UNPACK_FAILS=interrupt"} {
-			h.ok(nil, "install") // settings are applied again
+			h.write("secrets/applied", "applied before this restore")
 			os.Remove(contacts)
 			r := h.parewa(append(slices.Clone(read), failure), "restore", "--key-file", oldKey, "--yes")
 			if r.code == 0 || h.fake.pid() == 0 || h.fake.mode() != "normal" {
