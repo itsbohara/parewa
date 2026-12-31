@@ -33,6 +33,7 @@ sudo ./parewa restore --key-file /path/to/backup_key
 - [Requirements](docs/prd.md): v0.1 requirements, acceptance tests and open decisions
 - [Architecture](docs/architecture.md): components, constraints and verified findings
 - [Roadmap](docs/roadmap.md): releases
+- [Webmail prototype](webmail/README.md): clickable mock-up of the v0.3 webmail, with sample data only
 
 ## Name
 
