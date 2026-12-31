@@ -60,7 +60,8 @@ func (f fake) stop() {
 }
 
 func (f fake) start(mode, password string) error {
-	if f.pid() != 0 && f.mode() == mode {
+	// Recovery mode gets a new password each time, so Compose recreates it.
+	if f.pid() != 0 && f.mode() == mode && mode != "recovery" {
 		return nil
 	}
 	f.stop()
@@ -102,6 +103,28 @@ func passthrough(argv []string) int {
 
 func (f fake) local(path string) string {
 	return strings.ReplaceAll(path, "/var/lib/", f.dir+"/var/lib/")
+}
+
+// interruptParent is Ctrl-C while parewa waits for us.
+func interruptParent() int {
+	syscall.Kill(os.Getppid(), syscall.SIGINT)
+	time.Sleep(200 * time.Millisecond)
+	return 1
+}
+
+// failsWait reports whether `up --wait` fails: always, or "once".
+func (f fake) failsWait() bool {
+	switch os.Getenv("FAKE_WAIT_FAILS") {
+	case "":
+		return false
+	case "once":
+		file, err := os.OpenFile(filepath.Join(f.dir, "wait-failed"), os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return false
+		}
+		file.Close()
+	}
+	return true
 }
 
 // run is `run`: the service's program (or --entrypoint) here, with -v paths mapped.
@@ -159,14 +182,16 @@ func fakeCompose(args []string) int {
 	log.Close()
 	switch {
 	case command == "version" && os.Getenv("FAKE_VERSION_FAILS") != "":
-		if os.Getenv("FAKE_VERSION_FAILS") == "interrupt" { // Ctrl-C while parewa waits for us
-			syscall.Kill(os.Getppid(), syscall.SIGINT)
-			time.Sleep(200 * time.Millisecond)
+		if os.Getenv("FAKE_VERSION_FAILS") == "interrupt" {
+			return interruptParent()
 		}
 		fmt.Fprintln(os.Stderr, "Cannot connect to the Docker daemon")
 		return 1
 	case command == "up" && os.Getenv("FAKE_UP_FAILS") != "":
 		fmt.Fprintln(os.Stderr, "port is already allocated")
+		return 1
+	case command == "up" && slices.Contains(rest, "--wait") && f.failsWait():
+		fmt.Fprintln(os.Stderr, "container is unhealthy")
 		return 1
 	case command == "up":
 		mode := "normal"
@@ -201,6 +226,15 @@ func fakeCompose(args []string) int {
 				fmt.Print(line)
 			}
 		}
+	case command == "run" && slices.Contains(rest, "--restore-backup") && os.Getenv("FAKE_RESTORE_FAILS") != "":
+		fmt.Fprintln(os.Stderr, "no space left on device")
+		return 1
+	case command == "run" && slices.Contains(rest, "tar") && os.Getenv("FAKE_UNPACK_FAILS") != "":
+		if os.Getenv("FAKE_UNPACK_FAILS") == "interrupt" {
+			return interruptParent()
+		}
+		fmt.Fprintln(os.Stderr, "no space left on device")
+		return 1
 	case command == "run":
 		return f.run(rest)
 	case command == "exec":
