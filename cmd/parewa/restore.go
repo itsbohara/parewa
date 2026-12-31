@@ -194,8 +194,8 @@ type restoreJob struct {
 	source, key string
 }
 
-// replace stops the mail services and puts the backup in their place. Whatever
-// goes wrong, they are started again.
+// replace stops the mail services and puts the backup in their place. If that
+// goes wrong, it starts them again and says so when it cannot.
 func (j *restoreJob) replace() (err error) {
 	staging := filepath.Join(rootDir, ".cache", "restore")
 	if err := os.RemoveAll(staging); err != nil {
@@ -225,8 +225,13 @@ func (j *restoreJob) replace() (err error) {
 	}
 	done := false
 	defer func() {
-		if !done {
-			_, _ = j.stack.try(call{}, "up", "-d")
+		if done {
+			return
+		}
+		// Printed here, not added to err: an interrupted run exits without a message.
+		if _, err := j.stack.run(call{}, "up", "-d", "--wait"); err != nil {
+			fmt.Fprintf(os.Stderr, "WARNING: the mail services did not start again, so mail may be down. "+
+				"Run `sudo docker compose up -d --wait` in %s.\n%v\n", rootDir, err)
 		}
 	}()
 	interruptible := call{ctx: ctx}

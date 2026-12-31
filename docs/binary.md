@@ -6,7 +6,7 @@ One static Go program (x86-64 and ARM64) with the subcommands `install`, `dns`, 
 |---|---|---|
 | `sudo ./parewa install` | `--force`, `--new-relay-password`, `--new-backup-secret` | [Installing](install.md) |
 | `sudo ./parewa dns` | `--print`, `--domain`, `--ses-dkim-tokens`, `--resolver` | [DNS records](dns.md) |
-| `sudo ./parewa backup` | `--now` | [Backup](backup.md) |
+| `sudo ./parewa backup` | `--now`, `--status` | [Backup](backup.md) |
 | `sudo ./parewa restore` | `--key-file`, `--backup`, `--from`, `--list`, `--yes` | [Restore](backup.md#restore) |
 
 `./parewa <command> -h` explains the options. It is written in Go, as the later admin API will be ([languages](architecture.md#languages)).
@@ -64,3 +64,5 @@ Some tests are skipped unless their programs are available (`go test -v` shows w
 | Compose file and Caddy routing | Docker Compose (or `COMPOSE`), `caddy` (or `CADDY`), `openssl` |
 
 The test program stands in for `docker compose`, so none of this exercises real containers.
+
+GitHub Actions ([v01.yml](../.github/workflows/v01.yml)) runs these tests and, with real Docker, [ci/e2e.sh](../ci/e2e.sh): build, install twice, mail, SnappyMail, backup and restore, using a test certificate authority and a local S3 stand-in. The script destroys data and only runs there.

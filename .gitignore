@@ -4,3 +4,4 @@
 /secrets/
 /.cache/
 .env.restored
+ci/run/

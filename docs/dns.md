@@ -31,7 +31,7 @@ The checker cannot ask SES or a relay for these.
 
 With SES, also set the MAIL FROM subdomain on the identity in the SES console ([AWS](https://docs.aws.amazon.com/ses/latest/dg/mail-from.html)). Use it for nothing else.
 
-Reading this server's DKIM keys needs the administrator. The checker uses `secrets/admin_password`; if you changed it, it asks, or takes `PAREWA_ADMIN_PASSWORD`. With DNS managed by hand, as installed, Stalwart does not rotate these keys ([rotation](https://stalw.art/docs/mta/authentication/dkim/rotation/)).
+Reading this server's DKIM keys needs the administrator. The checker uses `secrets/admin_password`; if you changed it, it asks, or takes `PAREWA_ADMIN_PASSWORD`. Without a terminal it cannot ask: once the first password no longer works, [set `PAREWA_ADMIN_PASSWORD`](backup.md#without-a-terminal), or the server's DKIM keys are reported as unreadable. Before `install` has finished there are no keys yet: `dns` says so, asks for no password, and prints the other records (the check counts the missing keys as a failure). With DNS managed by hand, as installed, Stalwart does not rotate these keys ([rotation](https://stalw.art/docs/mta/authentication/dkim/rotation/)).
 
 ## Another domain
 Add it in the admin pages, then:

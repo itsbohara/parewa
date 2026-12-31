@@ -151,22 +151,40 @@ func runBackup(args []string) error {
 		"and check\nthat Stalwart's ran. See docs/backup.md.")
 	now := flags.Bool("now", false,
 		"also back up mail now (asks for the admin password if the first one no longer works)")
+	status := flags.Bool("status", false, "only say how the last backup went; exits 1 if it needs attention")
 	if err := parseFlags(flags, args); err != nil {
 		return err
 	}
+	if *now && *status {
+		fmt.Fprintln(flags.Output(), "--status does not run a backup; leave out --now")
+		return errExit(2)
+	}
 	env, err := readEnv(filepath.Join(rootDir, ".env"))
-	if err != nil {
-		return err
+	var settings Settings
+	if err == nil {
+		settings, err = validate(env)
 	}
-	settings, err := validate(env)
-	if err != nil {
-		return err
-	}
-	if settings.BackupBucket == "" {
+	if err == nil && settings.BackupBucket == "" {
 		return failf("backups are not configured: set BACKUP_BUCKET in .env and run parewa install")
 	}
+	if *status {
+		if err != nil {
+			return err
+		}
+		return printStatus()
+	}
+	if err == nil {
+		err = backUp(env, settings, *now)
+	}
+	if !errors.Is(err, errInterrupted) {
+		recordBackup(err, os.Stderr)
+	}
+	return err
+}
+
+func backUp(env map[string]string, settings Settings, now bool) error {
 	stack := newStack(env)
-	if *now {
+	if now {
 		if err := stalwartBackupNow(stack, settings); err != nil {
 			return err
 		}
@@ -196,14 +214,15 @@ func runBackup(args []string) error {
 		return err
 	}
 	fmt.Println("Webmail data backed up: " + name)
-	// Stalwart only logs a failed backup. Failing here makes the systemd unit show it.
-	if !*now {
-		done, err := backedUpSince(stack, "25h")
+	// Stalwart only logs a failed backup, so failing here is what reports it. The
+	// window must not reach yesterday's 03:00 backup from today's 03:30 run.
+	if !now {
+		done, err := backedUpSince(stack, "24h")
 		if err != nil {
 			return err
 		}
 		if !done {
-			return failf("Stalwart reported no successful mail backup in the last 25 hours " +
+			return failf("Stalwart reported no successful mail backup in the last 24 hours " +
 				"(expected right after a new install); see: docker compose logs stalwart")
 		}
 	}

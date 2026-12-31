@@ -194,6 +194,22 @@ func newHarness(t *testing.T) *harness {
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		server.Process.Kill()
+		server.Wait()
+	})
+	// The installer registers an ACME account at once, so Pebble must be listening.
+	for attempt := 0; ; attempt++ {
+		conn, err := net.Dial("tcp", "127.0.0.1:14000")
+		if err == nil {
+			conn.Close()
+			break
+		}
+		if attempt == 100 {
+			t.Fatal("Pebble did not start:", err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 
 	h.good = newRelay(t, tmp+"/good.pem", tmp+"/good.key", true)
 	h.bad = newRelay(t, tmp+"/self.pem", tmp+"/self.key", true)
@@ -216,11 +232,7 @@ func newHarness(t *testing.T) *harness {
 		"PAREWA_BACKUP_KEY_PATH="+h.project+"/secrets/backup_key",
 		"PAREWA_SYSTEMD_DIR="+tmp, "SSL_CERT_FILE="+tmp+"/ca.pem", "RELAY_PASSWORD="+relayDummy)
 	h.settings(h.good)
-	t.Cleanup(func() {
-		h.fake.stop()
-		server.Process.Kill()
-		server.Wait()
-	})
+	t.Cleanup(h.fake.stop)
 	return h
 }
 

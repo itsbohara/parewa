@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base32"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -168,6 +167,14 @@ func apply(ctx context.Context, stack *Stack, s Settings, stalwart *Stalwart, re
 	return verifyApplied(stalwart, s)
 }
 
+// recoveryPassword is hex: Stalwart takes a password that starts with "_", "$"
+// or "{" for a password hash and refuses the sign-in.
+func recoveryPassword() string {
+	random := make([]byte, 32)
+	rand.Read(random)
+	return hex.EncodeToString(random)
+}
+
 // configure applies the plan in recovery mode, then starts the normal stack.
 func configure(stack *Stack, s Settings, fingerprint string, installed bool) (err error) {
 	binary, err := cliBinary()
@@ -176,9 +183,7 @@ func configure(stack *Stack, s Settings, fingerprint string, installed bool) (er
 	}
 	ctx, stop := guard()
 	defer stop()
-	random := make([]byte, 32)
-	rand.Read(random)
-	recovery := base64.RawURLEncoding.EncodeToString(random)
+	recovery := recoveryPassword()
 	applied := false
 	// Never leave recovery mode on. A server that was never configured stays
 	// stopped; one that was goes back to serving mail. Deferred, so a panic

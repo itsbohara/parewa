@@ -209,6 +209,66 @@ func TestBackupAndRestore(t *testing.T) {
 		}
 	})
 
+	step("a failed backup shows until one succeeds", func(t *testing.T) {
+		if out := h.ok(nil, "backup", "--status"); !strings.Contains(out, "succeeded") {
+			t.Error(out)
+		}
+		env := h.read(".env")
+		defer h.write(".env", env)
+		h.write(".env", strings.ReplaceAll(env, "BACKUP_ACCESS_KEY_ID=uploader", "BACKUP_ACCESS_KEY_ID=revoked"))
+		if r := h.parewa(nil, "backup"); r.code != 1 || !strings.Contains(r.stderr, "403") {
+			t.Fatal(r)
+		}
+		h.write(".env", env)
+		for _, args := range [][]string{{"backup", "--status"}, {"dns", "--print"}, {"install"}} {
+			r := h.parewa(nil, args...)
+			if !strings.Contains(r.stderr, "the last backup FAILED") || !strings.Contains(r.stderr, "403") {
+				t.Error(args, r)
+			}
+		}
+		h.ok(nil, "backup")
+		h.ok(nil, "backup", "--status")
+		if r := h.parewa(nil, "install"); r.code != 0 || strings.Contains(r.stderr, "WARNING") {
+			t.Error(r)
+		}
+	})
+
+	step("without a terminal a changed admin password comes from the environment", func(t *testing.T) {
+		current := h.admin()
+		os.Chmod(h.path("secrets/admin_password"), 0o600)
+		h.write("secrets/admin_password", "no-longer-the-password") // as after a change
+		defer h.write("secrets/admin_password", current)
+		given := []string{"PAREWA_ADMIN_PASSWORD=" + current}
+		if r := h.parewa(nil, "backup", "--now"); r.code != 1 || !strings.Contains(r.stderr, "set PAREWA_ADMIN_PASSWORD") {
+			t.Error(r)
+		}
+		if out := h.ok(nil, "dns", "--print"); !strings.Contains(out, "set PAREWA_ADMIN_PASSWORD") {
+			t.Error(out)
+		}
+		h.ok(given, "backup", "--now")
+		if out := h.ok(given, "dns", "--print"); !strings.Contains(out, "v=DKIM1") {
+			t.Error(out)
+		}
+	})
+
+	step("yesterday's mail backup does not hide today's failure", func(t *testing.T) {
+		log := h.fake.dir + "/stalwart.log"
+		saved, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer os.WriteFile(log, saved, 0o600)
+		// What the 03:30 run sees when 03:00 failed: the last success is 24.5 hours old.
+		stamp := time.Now().UTC().Add(-24*time.Hour - 30*time.Minute).Format("2006-01-02T15:04:05Z")
+		os.WriteFile(log, []byte(stamp+" INFO ("+success+")\n"), 0o600)
+		if r := h.parewa(nil, "backup"); r.code != 1 || !strings.Contains(r.stderr, "last 24 hours") {
+			t.Error(r)
+		}
+		if r := h.parewa(nil, "backup", "--status"); r.code != 1 {
+			t.Error(r)
+		}
+	})
+
 	step("restore onto a clean server", func(t *testing.T) {
 		os.WriteFile(oldKey, []byte(h.read("secrets/backup_key")), 0o600)
 		oldPassword := h.admin()
@@ -233,9 +293,18 @@ func TestBackupAndRestore(t *testing.T) {
 		wrong := filepath.Join(h.tmp, "wrong_key")
 		os.WriteFile(wrong, []byte(strings.Repeat("A", 43)+"="), 0o600)
 		newKey, newPassword := h.read("secrets/backup_key"), h.admin()
+		stuck := h.parewa(append(slices.Clone(read), "FAKE_UP_FAILS=yes"), "restore", "--key-file", wrong, "--yes")
+		if stuck.code != 1 || !strings.Contains(stuck.stderr, "opens none") ||
+			!strings.Contains(stuck.stderr, "did not start again") ||
+			!strings.Contains(stuck.stderr, "port is already allocated") || h.fake.pid() != 0 {
+			t.Fatal("a failed restart was not reported", stuck)
+		}
 		refused := h.parewa(read, "restore", "--key-file", wrong, "--yes")
 		if refused.code == 0 || !strings.Contains(refused.stderr, "opens none") {
 			t.Fatal(refused)
+		}
+		if strings.Contains(refused.stderr, "did not start") {
+			t.Error(refused)
 		}
 		if h.fake.mode() != "normal" || h.fake.pid() == 0 || h.read("secrets/backup_key") != newKey ||
 			h.admin() != newPassword || len(h.subjects()) != 0 {

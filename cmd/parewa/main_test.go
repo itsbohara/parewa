@@ -74,6 +74,10 @@ func (f fake) start(mode, password string) error {
 	if mode == "recovery" {
 		cmd.Env = append(cmd.Env, "STALWART_RECOVERY_MODE=1", "STALWART_RECOVERY_ADMIN=admin:"+password)
 	}
+	// No internet: Stalwart fetches its web UI from GitHub before it opens any
+	// listener, so a slow download delays mail by as long. A closed proxy port
+	// makes it fail at once.
+	cmd.Env = append(cmd.Env, "HTTPS_PROXY=http://127.0.0.1:1", "NO_PROXY=localhost,127.0.0.1")
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
@@ -154,6 +158,9 @@ func fakeCompose(args []string) int {
 	}
 	log.Close()
 	switch {
+	case command == "up" && os.Getenv("FAKE_UP_FAILS") != "":
+		fmt.Fprintln(os.Stderr, "port is already allocated")
+		return 1
 	case command == "up":
 		mode := "normal"
 		if recovery {
@@ -173,10 +180,14 @@ func fakeCompose(args []string) int {
 		f.stop()
 	case command == "logs":
 		data, _ := os.ReadFile(filepath.Join(f.dir, "stalwart.log"))
-		// --since with a time keeps the lines stamped then or later ("25h": all).
+		// --since (a time or an age) keeps the lines stamped then or later.
 		since := ""
-		if len(rest) > 2 && rest[0] == "--since" && strings.HasSuffix(rest[1], "Z") {
-			since = rest[1]
+		if len(rest) > 2 && rest[0] == "--since" {
+			if age, err := time.ParseDuration(rest[1]); err == nil {
+				since = time.Now().UTC().Add(-age).Format("2006-01-02T15:04:05Z")
+			} else {
+				since = rest[1]
+			}
 		}
 		for _, line := range strings.SplitAfter(string(data), "\n") {
 			if stamp, _, _ := strings.Cut(line, " "); since == "" || stamp >= since {

@@ -264,3 +264,13 @@ func TestRouting(t *testing.T) {
 		}
 	})
 }
+
+// Stalwart reads a leading "_", "$" or "{" as a password hash. A base64 password
+// failed that way in 1 of 64 installs.
+func TestRecoveryPasswordIsNeverReadAsAHash(t *testing.T) {
+	for range 1000 {
+		if password := recoveryPassword(); len(password) != 64 || strings.Trim(password, "0123456789abcdef") != "" {
+			t.Fatalf("unsafe recovery password %q", password)
+		}
+	}
+}
