@@ -158,6 +158,13 @@ func fakeCompose(args []string) int {
 	}
 	log.Close()
 	switch {
+	case command == "version" && os.Getenv("FAKE_VERSION_FAILS") != "":
+		if os.Getenv("FAKE_VERSION_FAILS") == "interrupt" { // Ctrl-C while parewa waits for us
+			syscall.Kill(os.Getppid(), syscall.SIGINT)
+			time.Sleep(200 * time.Millisecond)
+		}
+		fmt.Fprintln(os.Stderr, "Cannot connect to the Docker daemon")
+		return 1
 	case command == "up" && os.Getenv("FAKE_UP_FAILS") != "":
 		fmt.Fprintln(os.Stderr, "port is already allocated")
 		return 1

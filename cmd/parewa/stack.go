@@ -166,6 +166,16 @@ func (s *Stack) run(c call, args ...string) (result, error) {
 	return r, err
 }
 
+// startMail starts the mail services and waits for them to be healthy. It is
+// called while cleaning up, so it cannot be interrupted, and it prints its
+// warning itself: an interrupted run exits without a message.
+func (s *Stack) startMail() {
+	if _, err := s.run(call{}, "up", "-d", "--wait"); err != nil {
+		fmt.Fprintf(os.Stderr, "WARNING: the mail services did not start again, so mail may be down. "+
+			"Run `sudo docker compose up -d --wait` in %s.\n%v\n", rootDir, err)
+	}
+}
+
 func cliBinary() (string, error) {
 	if override := os.Getenv("PAREWA_CLI"); override != "" {
 		return override, nil
