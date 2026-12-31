@@ -41,7 +41,8 @@ jobs:
           # The test Stalwart runs as this user and listens on 25-995.
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=25
           set -o pipefail
-          go test -count=1 -v ./... | tee "$RUNNER_TEMP/test.log"
+          # Some runs take about 30 s for each install, past the 10 m default.
+          go test -count=1 -v -timeout 15m ./... | tee "$RUNNER_TEMP/test.log"
           if grep -e '--- SKIP' "$RUNNER_TEMP/test.log"; then
             echo "tests were skipped" >&2
             exit 1

@@ -195,7 +195,8 @@ type restoreJob struct {
 }
 
 // replace stops the mail services and puts the backup in their place. If that
-// goes wrong, it starts them again and says so when it cannot.
+// goes wrong, it starts them again and says so when it cannot. If it succeeds,
+// they stay stopped for the caller to start.
 func (j *restoreJob) replace() (err error) {
 	staging := filepath.Join(rootDir, ".cache", "restore")
 	if err := os.RemoveAll(staging); err != nil {
@@ -225,13 +226,8 @@ func (j *restoreJob) replace() (err error) {
 	}
 	done := false
 	defer func() {
-		if done {
-			return
-		}
-		// Printed here, not added to err: an interrupted run exits without a message.
-		if _, err := j.stack.run(call{}, "up", "-d", "--wait"); err != nil {
-			fmt.Fprintf(os.Stderr, "WARNING: the mail services did not start again, so mail may be down. "+
-				"Run `sudo docker compose up -d --wait` in %s.\n%v\n", rootDir, err)
+		if !done {
+			j.stack.startMail()
 		}
 	}()
 	interruptible := call{ctx: ctx}
@@ -262,6 +258,11 @@ func (j *restoreJob) replace() (err error) {
 		output := string(r.stdout) + string(r.stderr)
 		if !r.failed {
 			fmt.Println("Restored mail, accounts and configuration from " + name)
+			// This server's settings are no longer applied. If reapplying them fails,
+			// the next install must not report that there is nothing to change.
+			if err := os.WriteFile(filepath.Join(secretsDir, "applied"), nil, 0o644); err != nil {
+				return err
+			}
 			// The restored configuration names this file, so put the old key in it now.
 			if err := writeSecret(filepath.Join(secretsDir, "backup_key"), j.key, true); err != nil {
 				return err
@@ -388,12 +389,20 @@ func runRestore(args []string) error {
 		}
 	}
 	job.stack = newStack(env)
+	// Held until the mail services run again, so that Ctrl-C or a lost session
+	// between the steps does not end the program with them stopped.
+	_, stop := guard()
+	defer stop()
 	if err := job.replace(); err != nil {
 		return err
 	}
 
 	fmt.Println("Reapplying this server's settings")
 	if err := runInstall([]string{"--force"}); err != nil {
+		// Install may have failed before it got to starting anything.
+		job.stack.startMail()
+		fmt.Fprintln(os.Stderr, "The data was restored, but reapplying this server's settings did not finish. "+
+			"Fix the error, then run `sudo ./parewa install`.")
 		return err
 	}
 	fmt.Println("Sign in with the passwords from the old server. Mail that was queued when the backup " +

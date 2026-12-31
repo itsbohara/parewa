@@ -335,6 +335,46 @@ func TestBackupAndRestore(t *testing.T) {
 		}
 	})
 
+	// The data is replaced with the mail services stopped, then install runs again.
+	// Here it fails before it gets as far as starting them.
+	step("mail comes back when reapplying settings fails after a restore", func(t *testing.T) {
+		password := h.admin() // each restore removes the file
+		defer h.write("secrets/admin_password", password)
+		for _, failure := range []string{"yes", "interrupt"} {
+			r := h.parewa(append(slices.Clone(read), "FAKE_VERSION_FAILS="+failure),
+				"restore", "--key-file", oldKey, "--yes")
+			if r.code == 0 || h.fake.pid() == 0 || h.fake.mode() != "normal" {
+				t.Fatal(failure, "mail was left down", r)
+			}
+			if !strings.Contains(r.stderr, "sudo ./parewa install") || strings.Contains(r.stderr, "WARNING: the mail") {
+				t.Error(failure, r)
+			}
+		}
+		down := h.parewa(append(slices.Clone(read), "FAKE_VERSION_FAILS=yes", "FAKE_UP_FAILS=yes"),
+			"restore", "--key-file", oldKey, "--yes")
+		if down.code == 0 || h.fake.pid() != 0 || !strings.Contains(down.stderr, "mail may be down") ||
+			!strings.Contains(down.stderr, "port is already allocated") {
+			t.Fatal("mail is down without a warning", down)
+		}
+		// A plain install must not take the restored server for a configured one.
+		calls := len(h.calls())
+		if out := h.ok(nil, "install"); strings.Contains(out, "nothing to change") ||
+			!slices.ContainsFunc(h.calls()[calls:], func(c string) bool { return strings.HasPrefix(c, "recovery up") }) {
+			t.Error("the settings were not reapplied", out)
+		}
+	})
+
+	step("a failed reconfiguration says when mail did not restart", func(t *testing.T) {
+		r := h.parewa([]string{"FAKE_UP_FAILS=yes"}, "install", "--force")
+		if r.code == 0 || h.fake.pid() != 0 || !strings.Contains(r.stderr, "mail may be down") {
+			t.Fatal("mail is down without a warning", r)
+		}
+		h.ok(nil, "install")
+		if h.fake.pid() == 0 || h.fake.mode() != "normal" {
+			t.Error("mail did not come back")
+		}
+	})
+
 	step("restore needs confirmation", func(t *testing.T) {
 		calls := len(h.calls())
 		r := h.parewa(nil, "restore", "--key-file", oldKey, "--from", h.tmp)

@@ -52,7 +52,9 @@ sudo ./parewa install
 sudo ./parewa restore --key-file /path/to/backup_key
 sudo ./parewa dns
 ```
-It asks for the reading credential (or takes `RESTORE_ACCESS_KEY_ID` and `RESTORE_SECRET_ACCESS_KEY`) and for confirmation. It restores the newest complete backup that your key opens, so backups the new server has made with its own key are skipped. If the key is wrong, nothing is replaced. If a restore fails and the mail services cannot be started again, it prints a `WARNING` with the command to start them.
+It asks for the reading credential (or takes `RESTORE_ACCESS_KEY_ID` and `RESTORE_SECRET_ACCESS_KEY`) and for confirmation. It restores the newest complete backup that your key opens, so backups the new server has made with its own key are skipped. If the key is wrong, nothing is replaced.
+
+The mail services are stopped while the data is replaced, and then this server's settings are reapplied. If either part fails or is interrupted, `parewa` tries to start the services again, and prints a `WARNING` with the command to do it if they do not become healthy. If the data was already replaced, fix the error and run `sudo ./parewa install`: until then the restored server may not have this server's settings. `parewa install` on a configured server warns the same way if it cannot restart mail. A killed process or a power cut gives no warning; check with `sudo docker compose ps`.
 
 - `sudo ./parewa restore --list` shows complete backups; `--backup backup-<time>` picks one.
 - `--from <folder>` (with `--key-file`) restores a `backup-<time>` folder you downloaded yourself (mail only).
@@ -63,11 +65,14 @@ It asks for the reading credential (or takes `RESTORE_ACCESS_KEY_ID` and `RESTOR
 - Remove the copy of the key from the server afterwards; `secrets/backup_key` now holds it.
 
 ## What has been tested
+With real Docker on x86-64 and ARM64, [CI](v0.1-testing.md#ci-and-the-test-stand-ins) backs up to an S3 imitation, removes the data and secrets on the same machine, and restores.
+
 On ARM64 without Docker, with the real Stalwart 1.3.2 and a stand-in for `docker compose` (`go test ./cmd/parewa`):
 
 - Backup, removal of all data and secrets, reinstall and restore: the message, account and a webmail file came back.
 - Uploads used only `PUT`. A wrong key was refused. A newer backup made with another key was skipped.
 - A webmail archive made by the earlier Python script opens.
+- A restore whose reinstall fails or is interrupted leaves mail running, or warns when it cannot be started.
 - Run by hand against [moto](https://github.com/getmoto/moto), an S3 imitation that checks signatures and permissions: an upload-only key could not list, read or delete; backup and restore worked. Backups made by the earlier Python scripts restored with `parewa`.
 
-Not tested: a real bucket (AWS or other), real Docker, x86-64, a second machine, large mailboxes, the 03:00 schedule firing by itself, and the systemd timer.
+Not tested: a real bucket (AWS or other), a second machine, large mailboxes, the 03:00 schedule firing by itself, and the systemd timer.

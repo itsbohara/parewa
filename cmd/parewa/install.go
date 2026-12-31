@@ -184,17 +184,20 @@ func configure(stack *Stack, s Settings, fingerprint string, installed bool) (er
 	ctx, stop := guard()
 	defer stop()
 	recovery := recoveryPassword()
-	applied := false
+	applied, started := false, false
 	// Never leave recovery mode on. A server that was never configured stays
 	// stopped; one that was goes back to serving mail. Deferred, so a panic
 	// cleans up too.
 	defer func() {
-		if applied {
+		if started {
 			return
 		}
-		_, _ = stack.try(call{}, "rm", "--stop", "--force", "stalwart")
-		if installed {
-			_, _ = stack.try(call{}, "up", "-d")
+		if !applied {
+			_, _ = stack.try(call{}, "rm", "--stop", "--force", "stalwart")
+		}
+		// Also after a failed start: the recovery container may still be there.
+		if applied || installed {
+			stack.startMail()
 		}
 	}()
 	if err := apply(ctx, stack, s, newStalwart(ctx, binary, recovery, "admin"), recovery); err != nil {
@@ -203,12 +206,9 @@ func configure(stack *Stack, s Settings, fingerprint string, installed bool) (er
 	applied = true
 	fmt.Println("Starting the mail services")
 	if _, err := stack.run(call{ctx: ctx}, "up", "-d", "--wait"); err != nil {
-		if errors.Is(err, errInterrupted) {
-			// The recovery container may not have been replaced yet.
-			_, _ = stack.try(call{}, "up", "-d")
-		}
 		return err
 	}
+	started = true
 	_, err = stack.run(call{ctx: ctx, data: []byte(fingerprint)}, "exec", "-T", "stalwart", "sh", "-c", "cat > "+marker)
 	return err
 }
