@@ -173,10 +173,14 @@ func fakeCompose(args []string) int {
 		f.stop()
 	case command == "logs":
 		data, _ := os.ReadFile(filepath.Join(f.dir, "stalwart.log"))
-		// --since with a time keeps the lines stamped then or later ("25h": all).
+		// --since (a time or an age) keeps the lines stamped then or later.
 		since := ""
-		if len(rest) > 2 && rest[0] == "--since" && strings.HasSuffix(rest[1], "Z") {
-			since = rest[1]
+		if len(rest) > 2 && rest[0] == "--since" {
+			if age, err := time.ParseDuration(rest[1]); err == nil {
+				since = time.Now().UTC().Add(-age).Format("2006-01-02T15:04:05Z")
+			} else {
+				since = rest[1]
+			}
 		}
 		for _, line := range strings.SplitAfter(string(data), "\n") {
 			if stamp, _, _ := strings.Cut(line, " "); since == "" || stamp >= since {

@@ -18,6 +18,7 @@ const usage = `Usage: sudo ./parewa <command> [options]
   install   install or reconfigure the mail server (safe to run again)
   dns       print the DNS records your mail needs, then check them
   backup    back up webmail data and .env, and check Stalwart's mail backup
+            (--status: how the last run went)
   restore   restore mail, accounts, configuration and webmail data
 
 ./parewa <command> -h lists the options.
@@ -90,6 +91,9 @@ func run(args []string, stderr io.Writer) int {
 	err := setRoot()
 	if err == nil {
 		err = commands[args[0]](args[1:])
+		if (args[0] == "install" || args[0] == "dns") && err != errExit(0) && err != errExit(2) {
+			defer warnBackup(stderr) // after the command's own error, if any
+		}
 	}
 	var status errExit
 	switch {

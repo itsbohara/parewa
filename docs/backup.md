@@ -28,11 +28,18 @@ Set `BACKUP_BUCKET`, `BACKUP_REGION` and `BACKUP_ACCESS_KEY_ID` (and `BACKUP_END
 ## Check that it works
 ```sh
 sudo ./parewa backup --now      # back up both now and wait for the result
-systemctl status parewa-backup  # last scheduled run
+sudo ./parewa backup --status   # how the last run went
 ```
-`--now` starts Stalwart's backup too, which needs the administrator. It uses `secrets/admin_password`; if you changed the password, it asks, or takes `PAREWA_ADMIN_PASSWORD`. Without `--now`, only webmail data and `.env` are uploaded, and Stalwart's last backup is checked.
+`--now` starts Stalwart's backup too, which needs the administrator. It uses `secrets/admin_password`; if you changed the password, it asks, or takes `PAREWA_ADMIN_PASSWORD`. Without a terminal (cron, a script, `ssh host command`) it cannot ask, so once the first password no longer works you [must set `PAREWA_ADMIN_PASSWORD`](#without-a-terminal). Without `--now`, only webmail data and `.env` are uploaded, and Stalwart's last backup is checked.
 
-The daily run fails if Stalwart logged no successful backup in 25 hours (expected on the first night if installed between 03:00 and 03:30 UTC). **Nothing emails you**: look from time to time, and try a restore. Without systemd, run `sudo ./parewa backup` daily yourself, after 03:00 UTC.
+The daily run fails if Stalwart logged no successful backup in 24 hours (expected on the first night if installed between 03:00 and 03:30 UTC). **Nothing emails you.** A failed `parewa backup` is recorded, and `sudo ./parewa install` and `sudo ./parewa dns` then end with a `WARNING` until a run succeeds. `backup --status` shows the same and exits 1; it also does so if nothing has succeeded for 26 hours, as when the timer stopped, or if no run has happened yet. Stalwart's 03:00 backup is checked by the 03:30 run, so its failure appears after that. Look from time to time, and try a restore. Without systemd, run `sudo ./parewa backup` daily yourself, after 03:00 UTC.
+
+### Without a terminal
+`dns` and `backup --now` sign in as the administrator. After you change the first password, or after a restore, put the current one in `PAREWA_ADMIN_PASSWORD`, from your secret store, and pass it through `sudo`:
+```sh
+sudo --preserve-env=PAREWA_ADMIN_PASSWORD ./parewa backup --now
+```
+Do not type the password on the command line: it would stay in the shell history. The scheduled backup does not use `--now` and needs no password.
 
 Stalwart checks each backup before uploading it, which needs free disk space about the size of the compressed data.
 

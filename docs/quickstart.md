@@ -115,7 +115,7 @@ You will also change the administrator password in step 7. **Save the new one in
 ```sh
 sudo ./parewa dns
 ```
-It prints every record, including this server's two DKIM records (Ed25519 and RSA). Publish those two, wait a few minutes and run it again until nothing fails. It never changes DNS. After you change the administrator password (step 7), it asks for the new one.
+It prints every record, including this server's two DKIM records (Ed25519 and RSA). Publish those two, wait a few minutes and run it again until nothing fails. It never changes DNS. After you change the administrator password (step 7), it asks for the new one; without a terminal, it needs [`PAREWA_ADMIN_PASSWORD`](backup.md#without-a-terminal).
 
 ## 7. First sign-in and users
 1. Read the first password: `sudo cat secrets/admin_password; echo`.
@@ -133,11 +133,11 @@ Certificates appear once the A records point at the server. Until then the admin
 Backups run daily: mail, accounts and configuration at 03:00 UTC, webmail data at 03:30. Run one now and check:
 ```sh
 sudo ./parewa backup --now
-systemctl status parewa-backup   # the last scheduled run
+sudo ./parewa backup --status    # how the last run went
 ```
-`--now` also backs up mail immediately. It asks for the administrator password you set in step 7.
+`--now` also backs up mail immediately. It asks for the administrator password you set in step 7; without a terminal, set [`PAREWA_ADMIN_PASSWORD`](backup.md#without-a-terminal).
 
-**Nothing emails you when a backup fails.** Check this from time to time, and after the first night.
+**Nothing emails you when a backup fails.** `install` and `dns` end with a warning after a failed run, but only when you run them. Check `backup --status` from time to time, and after the first night.
 
 ## 9. Restore
 Restoring **replaces** all mail and accounts on the server. Practise it once on a spare server before you need it.

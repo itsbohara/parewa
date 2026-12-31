@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"math/rand/v2"
 	"net"
 	"net/netip"
@@ -555,7 +556,13 @@ func runDNS(args []string) error {
 			tokens = append(tokens, token)
 		}
 	}
-	dkim, problem := readDKIM(settings, domain)
+	// Before an install there are no keys to read, and no password to ask for.
+	var dkim []dkimKey
+	problem := "not known yet: install has not finished on this server. Run sudo ./parewa install, then dns again"
+	// restore uses the same file to tell. Without sudo it cannot be seen: carry on.
+	if _, err := os.Stat(filepath.Join(secretsDir, "applied")); !errors.Is(err, fs.ErrNotExist) {
+		dkim, problem = readDKIM(settings, domain)
+	}
 	records, err := buildRecords(env, settings, domain, dkim, problem, tokens)
 	if err != nil {
 		return err
