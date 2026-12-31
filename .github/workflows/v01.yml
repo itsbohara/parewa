@@ -41,7 +41,14 @@ jobs:
           # The test Stalwart runs as this user and listens on 25-995.
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=25
           set -o pipefail
-          go test -count=1 -v ./... | tee "$RUNNER_TEMP/test.log"
+          # TEMPORARY: the job log needs a login, annotations do not.
+          go test -count=1 -v -timeout 6m ./... | tee "$RUNNER_TEMP/test.log" || {
+            report() { echo "::error title=$1::$(head -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
+            grep -E '^(=== RUN|[[:space:]]*--- |panic:)|running tests|_test\.go:[0-9]+' "$RUNNER_TEMP/test.log" | tail -40 | report progress
+            grep -A12 -E '^panic:' "$RUNNER_TEMP/test.log" | report panic
+            grep -B3 -A14 -E '^goroutine .*(syscall|IO wait|chan receive|sleep|select)' "$RUNNER_TEMP/test.log" | grep -B8 -A6 '_test.go' | head -60 | report stacks
+            exit 1
+          }
           if grep -e '--- SKIP' "$RUNNER_TEMP/test.log"; then
             echo "tests were skipped" >&2
             exit 1
