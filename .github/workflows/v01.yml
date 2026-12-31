@@ -41,13 +41,8 @@ jobs:
           # The test Stalwart runs as this user and listens on 25-995.
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=25
           set -o pipefail
-          # TEMPORARY: the job log needs a login, annotations do not.
-          go test -count=1 -v -timeout 9m ./... | tee "$RUNNER_TEMP/test.log" || {
-            report() { echo "::error title=$1::$(head -c 3800 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
-            grep -E -- '--- (PASS|FAIL).*\((([1-9])|([1-9][0-9]+))\.[0-9]+s\)|--- FAIL|^panic:' "$RUNNER_TEMP/test.log" | report durations
-            grep -E -A4 'running tests|_test\.go:[0-9]+: ' "$RUNNER_TEMP/test.log" | head -40 | report failures
-            exit 1
-          }
+          # Some runs take about 30 s for each install, past the 10 m default.
+          go test -count=1 -v -timeout 15m ./... | tee "$RUNNER_TEMP/test.log"
           if grep -e '--- SKIP' "$RUNNER_TEMP/test.log"; then
             echo "tests were skipped" >&2
             exit 1
@@ -66,9 +61,4 @@ jobs:
         with:
           persist-credentials: false
       - name: build.sh, install, mail, webmail, backup and restore
-        run: |
-          set -o pipefail
-          sudo --preserve-env=GITHUB_ACTIONS ci/e2e.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log" || {
-            sed -n '/^=== diagnostics/q;p' "$RUNNER_TEMP/e2e.log" | tail -25 | tail -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=e2e::/'; echo
-            exit 1
-          }
+        run: sudo --preserve-env=GITHUB_ACTIONS ci/e2e.sh
