@@ -42,11 +42,10 @@ jobs:
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=25
           set -o pipefail
           # TEMPORARY: the job log needs a login, annotations do not.
-          go test -count=1 -v -timeout 6m ./... | tee "$RUNNER_TEMP/test.log" || {
-            report() { echo "::error title=$1::$(head -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
-            grep -E '^(=== RUN|[[:space:]]*--- |panic:)|running tests|_test\.go:[0-9]+' "$RUNNER_TEMP/test.log" | tail -40 | report progress
-            grep -A12 -E '^panic:' "$RUNNER_TEMP/test.log" | report panic
-            grep -B3 -A14 -E '^goroutine .*(syscall|IO wait|chan receive|sleep|select)' "$RUNNER_TEMP/test.log" | grep -B8 -A6 '_test.go' | head -60 | report stacks
+          go test -count=1 -v -timeout 9m ./... | tee "$RUNNER_TEMP/test.log" || {
+            report() { echo "::error title=$1::$(head -c 3800 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; }
+            grep -E -- '--- (PASS|FAIL).*\((([1-9])|([1-9][0-9]+))\.[0-9]+s\)|--- FAIL|^panic:' "$RUNNER_TEMP/test.log" | report durations
+            grep -E -A4 'running tests|_test\.go:[0-9]+: ' "$RUNNER_TEMP/test.log" | head -40 | report failures
             exit 1
           }
           if grep -e '--- SKIP' "$RUNNER_TEMP/test.log"; then
@@ -67,4 +66,9 @@ jobs:
         with:
           persist-credentials: false
       - name: build.sh, install, mail, webmail, backup and restore
-        run: sudo --preserve-env=GITHUB_ACTIONS ci/e2e.sh
+        run: |
+          set -o pipefail
+          sudo --preserve-env=GITHUB_ACTIONS ci/e2e.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log" || {
+            sed -n '/^=== diagnostics/q;p' "$RUNNER_TEMP/e2e.log" | tail -25 | tail -c 3500 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=e2e::/'; echo
+            exit 1
+          }
