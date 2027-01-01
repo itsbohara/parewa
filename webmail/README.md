@@ -50,17 +50,19 @@ Not offered, so hidden or said to be unavailable: aliases, newsletter senders, b
 ### How changes behave
 
 - Every change reads the messages first and writes with `ifInState`. If something changed in between, it reads again. A message moved or deleted elsewhere is left alone and reported; so is each message the server refuses. Undo puts back only what is still as the action left it.
-- **Delete for good** destroys only what is still in Trash.
-- **Drafts** keep one copy: each carries a private keyword (`parewa-d-…`), so a save whose answer was lost is replaced, not duplicated. A version saved by another session is kept, and yours is saved beside it. Typing in the last second before closing the tab is not saved; the browser asks first. Drafts with HTML formatting or over 5 MB, made by other programs, can't be edited here.
-- **"Message sent"** appears only when the server's delivery status says so for every recipient. A refused recipient is named; if all are refused the message goes back to Drafts. If the server still has it queued a minute later, the screen says that. If the connection drops during a send or an undo, the screen says the result is unknown.
-- **Never twice:** Stalwart 1.3.2 accepts a second submission of the same message, so the client looks for one first. Two devices pressing Send on one draft in the same instant are separated by `ifInState`.
-- **Sent** gets the message when the server accepts it, in the same request; cancelling takes it out again. So during the undo time it is already listed in Sent.
+- **Delete for good** and **Empty trash** delete exactly the messages counted when the dialog opened, and of those only the ones still in Trash. Mail that reaches Trash afterwards stays. Empty trash means all of Trash, and says so when the Unread filter is on. Changing the filter clears the selection.
+- **Read and star** leave a conversation's messages in Trash and Junk alone, unless you are looking at Trash or Junk. The opened conversation still shows every message of the thread.
+- **Drafts** keep one copy: each carries a private keyword (`parewa-d-…`), so a save whose answer was lost is replaced, not duplicated. A version saved by another session is kept, and yours is saved beside it. Pressing Send on a draft that was changed, deleted or sent elsewhere sends nothing: your text stays, the screen says why, and it goes only if you press Send again. Closing the window saves first, and if that fails the window stays until you discard. Typing in the last second before closing the tab is not saved; the browser asks first. Drafts with HTML formatting or over 5 MB, made by other programs, can't be edited here.
+- **"Message sent"** appears only when every recipient's server has taken the message (`delivered: "yes"`). That is acceptance, not proof that someone received it. If Stalwart finishes without that answer, the screen says delivery isn't confirmed. A refused recipient is named; if all are refused the message goes back to Drafts. If it is still queued a minute later, the screen says that. If the connection drops during a send or an undo, the screen says the result is unknown.
+- **One send per draft.** Stalwart 1.3.2 accepts a second submission of the same message, and **does not enforce `ifInState` between two submissions that arrive together** (two sessions both got one in 36 of 40 tries). It does destroy a message for one request only. So the client copies the draft, destroys the version being sent, and submits the copy only if its request was the one that destroyed it. This holds between sessions of this webmail; another mail program sending the same draft its own way is not covered.
+- **Sent** gets the message when the server accepts it, in the same request; cancelling takes it out again. So during the undo time it is already listed in Sent. If that move didn't happen, the client makes it when it next meets the draft, and does not send it again.
 - If the page is closed during the undo time the message still leaves. Reopening shows "Sending" with Undo while the server holds it, and reports a refusal of the last day once. A reply or forward sent that way may not be marked as answered.
 
 ### What protects other people
 
 - The client sends only the methods and argument shapes in [`guard.ts`](src/mail/jmap/guard.ts): no `SieveScript`, vacation reply, import, folder deletion or identity change beyond the signature.
-- **Bcc** recipients are in the envelope and in your own copy. Stalwart removes the `Bcc` header from what it delivers (tested).
+- **Bcc** recipients are in the envelope and in your own copy. Stalwart removes the `Bcc` header from what it delivers (tested). Answering mail that reached you by Bcc uses the address in the `Delivered-To` header the server adds.
+- **Reply-To** is where Reply and Reply all go. When it differs from the sender, the reader and the recipient field show the address.
 - Names, subjects and file names lose line breaks and control characters before they reach the server. Envelope addresses are checked strictly.
 - Quoted and forwarded text is plain text.
 

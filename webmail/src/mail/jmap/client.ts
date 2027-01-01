@@ -6,7 +6,7 @@
  * Reading is here; `actions.ts` changes mail, and `compose.ts` writes and sends it.
  */
 import type { MailClient } from '../client';
-import { MailError, type Account, type EmailFilter, type Id, type Thread, type ThreadSummary } from '../types';
+import { MailError, shownIn, type Account, type EmailFilter, type Id, type Thread, type ThreadSummary } from '../types';
 import { actions } from './actions';
 import { compose } from './compose';
 import { chunks, JmapError, type Call, type Context, type Limits, type Sender } from './context';
@@ -290,14 +290,15 @@ export function createJmapMail(options: JmapOptions) {
       const all = ids(thread.emailIds).flatMap((id) => emails.get(id) ?? []).sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
       const inView = inMailbox ? all.filter((email) => email.mailboxIds[inMailbox]) : all;
       const last = inView.at(-1) ?? all.at(-1);
+      const marked = all.filter((email) => shownIn(email.mailboxIds, inMailbox));
       if (!last) continue;
       cache.set(`${view}|${text(thread.id)}`, {
         id: text(thread.id), emailIds: all.map((email) => email.id),
         mailboxIds: Object.assign({}, ...all.map((email) => email.mailboxIds)) as Record<Id, true>,
         from: last.from, to: last.to, subject: last.subject, preview: last.preview, receivedAt: last.receivedAt,
         messageCount: all.length,
-        unread: all.some((email) => !email.keywords.$seen),
-        flagged: all.some((email) => email.keywords.$flagged),
+        unread: marked.some((email) => !email.keywords.$seen),
+        flagged: marked.some((email) => email.keywords.$flagged),
         hasAttachment: all.some((email) => attached.has(email.id)),
         encrypted: false, draftId: last.keywords.$draft ? last.id : null, sendError: writer.sendError(last.id) ?? null, warning: null,
       });

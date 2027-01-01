@@ -75,6 +75,10 @@ export interface Email {
   keyLost: boolean;
   /** Set on a draft whose last send attempt was refused. */
   sendError: string | null;
+  /** Where the sender asks for answers, when they say. */
+  replyTo?: EmailAddress[];
+  /** The address this copy was delivered to: how a Bcc'd reader knows which one was used. */
+  deliveredTo?: EmailAddress[];
 }
 
 /** One row of a message list: a thread as seen from one mailbox or search. */
@@ -169,6 +173,25 @@ export interface Draft {
   /** The same for every saved version of one draft, so a retried save replaces it and adds none. */
   key?: string;
 }
+
+/**
+ * How a message left: `sent` when every receiving server took it, `accepted` when ours has it
+ * but delivery is not confirmed, `cancelled` when it was stopped in time.
+ */
+export type Delivery = 'sent' | 'accepted' | 'cancelled';
+
+/** What a permanent delete would remove, fixed at the moment it was counted. */
+export interface TrashContents {
+  emailIds: Id[];
+  threadIds: Id[];
+}
+
+/**
+ * Whether a message belongs to what a list shows. Trash and Junk are looked at only from
+ * inside them, so marking or starring elsewhere leaves those copies alone.
+ */
+export const shownIn = (mailboxIds: Record<Id, true>, view: Id | null | undefined): boolean =>
+  view === 'trash' || view === 'junk' ? Boolean(mailboxIds[view]) : !mailboxIds.trash && !mailboxIds.junk;
 
 export interface Submission {
   id: Id;

@@ -3,6 +3,7 @@
  * is delivered locally: `example.test` only. The tests run in order and share one server.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startRelay } from '../../../test-server/relay.mjs';
 import { startStalwart } from '../../../test-server/stalwart.mjs';
 import { MailError, PartialError, type Draft, type Id } from '../../mail/types';
 import { session } from './session';
@@ -95,7 +96,7 @@ describe('sending', () => {
     const file = new File(['निम्तो: शुक्रबार साँझ'], 'निम्तो पत्र.txt', { type: 'text/plain' });
     const attachment = await asha.client.uploadBlob(a, file, () => {});
     const { submission } = await send(await draft({ subject, text: 'नमस्ते विकास,\n\nभेटौँला।', to: [{ name: 'विकास', email: them }], attachments: [attachment] }));
-    await expect(asha.client.waitForSubmission(submission.id)).resolves.toBe(true);
+    await expect(asha.client.waitForSubmission(submission.id)).resolves.toBe('sent');
     await arrives(subject);
 
     const thread = await bikash.client.getThread(b, (await find('inbox', subject, bikash, b)).id);
@@ -155,7 +156,7 @@ describe('sending', () => {
     const first = await bikash.client.saveDraft(reply);
     const draftId = await bikash.client.saveDraft({ ...reply, id: first, inReplyTo: null, text: 'Yes!' });
     const submission = await bikash.client.submitDraft(b, draftId, 0);
-    await expect(bikash.client.waitForSubmission(submission.id)).resolves.toBe(true);
+    await expect(bikash.client.waitForSubmission(submission.id)).resolves.toBe('sent');
 
     await expect.poll(() => subjects(asha, a, 'inbox'), { timeout: 20_000 }).toContain('Re: Lunch?');
     const thread = await asha.client.getThread(a, (await find('inbox', 'Re: Lunch?')).id);
@@ -168,12 +169,12 @@ describe('sending', () => {
   });
 
   it('stops a held message when Undo comes in time, and puts it back in Drafts', async () => {
-    const { id, submission } = await send(await draft({ subject: 'Changed my mind' }), 30);
+    const { submission } = await send(await draft({ subject: 'Changed my mind' }), 30);
     const waiting = asha.client.waitForSubmission(submission.id);
     await asha.client.cancelSubmission(submission.id);
-    await expect(waiting).resolves.toBe(false);
+    await expect(waiting).resolves.toBe('cancelled');
     expect([await count('drafts', 'Changed my mind'), await count('sent', 'Changed my mind')]).toEqual([1, 0]);
-    expect((await asha.client.getDraft(a, id)).subject).toBe('Changed my mind');
+    expect((await asha.client.getDraft(a, submission.draftId)).subject).toBe('Changed my mind');
     expect(await count('inbox', 'Changed my mind', bikash, b)).toBe(0);
   });
 
@@ -181,16 +182,16 @@ describe('sending', () => {
     const { submission } = await send(await draft({ subject: 'Too late' }), 1);
     await arrives('Too late');
     await expect(asha.client.cancelSubmission(submission.id)).rejects.toMatchObject({ message: 'Too late to undo: the message has already left.' });
-    await expect(asha.client.waitForSubmission(submission.id)).resolves.toBe(true);
+    await expect(asha.client.waitForSubmission(submission.id)).resolves.toBe('sent');
     expect([await count('sent', 'Too late'), await count('drafts', 'Too late')]).toEqual([1, 0]);
   });
 
   it('does not call a refused message sent', async () => {
-    const { id, submission } = await send(await draft({ subject: 'To nobody', to: to('nobody@example.test') }));
+    const { submission } = await send(await draft({ subject: 'To nobody', to: to('nobody@example.test') }));
     await expect(asha.client.waitForSubmission(submission.id)).rejects.toMatchObject({ outcome: 'notSent', message: expect.stringContaining('550') });
     expect([await count('drafts', 'To nobody'), await count('sent', 'To nobody')]).toEqual([1, 0]);
     expect((await find('drafts', 'To nobody')).sendError).toContain('nobody@example.test');
-    expect((await asha.client.getDraft(a, id)).sendError).toContain('nobody@example.test');
+    expect((await asha.client.getDraft(a, submission.draftId)).sendError).toContain('nobody@example.test');
 
     const mixed = await send(await draft({ subject: 'Half refused', to: to(them, 'nobody@example.test') }));
     await expect(asha.client.waitForSubmission(mixed.submission.id)).rejects.toMatchObject({ outcome: 'partly', message: expect.stringContaining('nobody@example.test') });
@@ -210,19 +211,22 @@ describe('sending', () => {
   });
 
   it('sends once when the answer to the send is lost', async () => {
-    const id = await asha.client.saveDraft(await draft({ subject: 'Only once' }));
+    const value = await draft({ subject: 'Only once' });
+    const id = await asha.client.saveDraft(value);
     cut = { match: /"EmailSubmission\/set"/, after: true };
     // The client asks the server, finds the submission and carries on with it.
     const submission = await asha.client.submitDraft(a, id, 0);
     await asha.client.waitForSubmission(submission.id);
     // Pressing Send again, here or on another device, finds the same one.
     expect((await asha.client.submitDraft(a, id, 0)).id).toBe(submission.id);
-    expect((await other.client.submitDraft(a, id, 0)).id).toBe(submission.id);
+    // Another device that still lists the old version is told, and sends nothing.
+    await expect(other.client.submitDraft(a, id, 0)).rejects.toMatchObject({ outcome: 'notSent' });
+    expect((await other.client.submitDraft(a, submission.draftId, 0)).id).toBe(submission.id);
     await arrives('Only once');
     await new Promise((done) => setTimeout(done, 1000));
     expect((await bikash.client.getThread(b, (await find('inbox', 'Only once', bikash, b)).id)).emails).toHaveLength(1);
     // A late autosave from the open composer must not turn it back into a draft.
-    await expect(asha.client.saveDraft(await draft({ id, subject: 'Only once' }))).rejects.toMatchObject({ code: 'conflict' });
+    await expect(asha.client.saveDraft({ ...value, id })).rejects.toMatchObject({ code: 'conflict' });
   });
 
   it('keeps the draft when the send never reaches the server', async () => {
@@ -234,6 +238,37 @@ describe('sending', () => {
 });
 
 describe('drafts', () => {
+  it('lets exactly one of two sessions send a draft, however they arrive together', async () => {
+    const tally: number[] = [];
+    for (let n = 0; n < 12; n += 1) {
+      const subject = `At once ${n}`;
+      const id = await asha.client.saveDraft(await draft({ subject }));
+      const results = await Promise.allSettled([asha.client.submitDraft(a, id, 60), other.client.submitDraft(a, id, 60)]);
+      const winners = results.filter((result) => result.status === 'fulfilled');
+      // One submission on the server, whichever session it was.
+      const [answer] = await asha.call([['EmailSubmission/query', { accountId: a, filter: { undoStatus: 'pending' } }, 'q']]);
+      tally.push((answer?.ids as string[]).length);
+      expect(await count('sent', subject)).toBe(1);
+      expect(await count('drafts', subject)).toBe(0);
+      expect(winners.length).toBeGreaterThan(0);
+      const held = (winners[0] as PromiseFulfilledResult<{ id: Id }>).value.id;
+      // Both sessions that "won" hold the same submission.
+      expect(new Set(winners.map((each) => (each as PromiseFulfilledResult<{ id: Id }>).value.id))).toEqual(new Set([held]));
+      const tab = results[0].status === 'fulfilled' ? asha : other;
+      await tab.client.cancelSubmission(held);
+      await tab.client.discardDraft(a, (winners[0] as PromiseFulfilledResult<{ draftId: Id }>).value.draftId);
+    }
+    expect(tally).toEqual(Array(12).fill(1));
+  });
+
+  it('keeps the old version of a draft when the server refuses the new one', async () => {
+    const value = await draft({ subject: 'Survives a refusal', text: 'Still here.' });
+    const id = await asha.client.saveDraft(value);
+    const broken = { blobId: 'nosuchblob', name: 'gone.txt', type: 'text/plain', size: 1 };
+    await expect(asha.client.saveDraft({ ...value, id, text: 'Lost?', attachments: [broken] })).rejects.toMatchObject({ code: 'blob' });
+    expect((await asha.client.getDraft(a, id)).text.trimEnd()).toBe('Still here.');
+  });
+
   it('keeps one copy through autosaves, a lost answer and a reload', async () => {
     const attachment = await asha.client.uploadBlob(a, new File(['kept bytes'], 'kept.txt', { type: 'text/plain' }), () => {});
     const value = await draft({ subject: 'Work in progress', attachments: [attachment] });
@@ -347,15 +382,25 @@ describe('actions', () => {
     const thread = (await find('archive', 'A long letter')).id;
     await asha.client.moveThreads(a, [thread], 'archive', 'trash');
     await other.client.moveThreads(a, [thread], 'trash', 'inbox');
-    await expect(asha.client.destroyThreads(a, [thread])).rejects.toMatchObject({ code: 'conflict' });
+    expect((await asha.client.trashContents(a, [thread])).emailIds).toEqual([]);
     expect(await count('inbox', 'A long letter')).toBe(1);
 
     await asha.client.moveThreads(a, [thread], 'inbox', 'trash');
-    await asha.client.destroyThreads(a, [thread]);
+    const counted = await asha.client.trashContents(a, [thread]);
+    // Taken out after it was counted: kept. Then thrown away again.
+    await other.client.moveThreads(a, [thread], 'trash', 'inbox');
+    await expect(asha.client.destroyEmails(a, counted.emailIds)).rejects.toMatchObject({ code: 'conflict' });
+    expect(await count('inbox', 'A long letter')).toBe(1);
+    await asha.client.moveThreads(a, [thread], 'inbox', 'trash');
+    await asha.client.destroyEmails(a, (await asha.client.trashContents(a, [thread])).emailIds);
     expect(await count('trash', 'A long letter')).toBe(0);
-    await asha.client.emptyMailbox(a, 'trash');
-    expect(await list(asha, a, 'trash')).toEqual([]);
-    await expect(asha.client.emptyMailbox(a, 'inbox')).rejects.toMatchObject({ code: 'unsupported' });
+    const all = await asha.client.trashContents(a, null);
+    // Reaches Trash after the count: stays.
+    const late = (await find('inbox', 'Invoice gpj.exe')).id;
+    await other.client.moveThreads(a, [late], 'inbox', 'trash');
+    await asha.client.destroyEmails(a, all.emailIds);
+    expect((await list(asha, a, 'trash')).map((each) => each.id)).toEqual([late]);
+    await other.client.moveThreads(a, [late], 'trash', 'inbox');
   });
 
   it('retries when the mailbox changes between reading and writing', async () => {
@@ -395,9 +440,59 @@ describe('while the server is down', () => {
     expect(settled).toBe(false);
 
     await server.start();
-    await expect(outcome).resolves.toBe(true);
+    await expect(outcome).resolves.toBe('sent');
     await asha.client.saveDraft({ ...value, id, text: 'More.' });
     expect(await count('drafts', 'Written offline')).toBe(1);
     await arrives('Held over an outage');
+  });
+});
+
+describe('delivery through another server', () => {
+  // A stand-in on this machine: nothing leaves it.
+  let relayed: Awaited<ReturnType<typeof startRelay>>;
+  beforeAll(async () => {
+    await server.destroy();
+    relayed = await startRelay(12525);
+    server = await startStalwart({ port: 18080, publicUrl: 'http://127.0.0.1:18080', redirectUris: [signing.redirect], bulk: 0, webUi: false, relayPort: 12525 });
+    asha = signing.client();
+    a = await asha.signIn(server.accounts.asha);
+    bikash = signing.client();
+    b = await bikash.signIn(server.accounts.bikash);
+    me = server.accounts.asha.email;
+    them = server.accounts.bikash.email;
+  });
+  afterAll(async () => {
+    await relayed.close();
+  });
+
+  const outcome = async (...recipients: string[]) => {
+    const { submission } = await send(await draft({ subject: `To ${recipients.join()}`, to: to(...recipients) }));
+    return asha.client.waitForSubmission(submission.id);
+  };
+
+  it('says sent once the next server has taken it', async () => {
+    await expect(outcome('a@elsewhere.test')).resolves.toBe('sent');
+    expect(relayed.taken.map((each) => each.to.join())).toContain('a@elsewhere.test');
+  });
+
+  it('does not say sent while the next server puts it off', async () => {
+    const { submission } = await send(await draft({ subject: 'Put off', to: to('later@elsewhere.test') }));
+    const waiting = asha.client.waitForSubmission(submission.id);
+    const first = await Promise.race([waiting.then(() => 'settled', () => 'settled'), new Promise((done) => setTimeout(() => done('waiting'), 4000))]);
+    expect(first).toBe('waiting');
+    // It goes on asking until the test server goes.
+    waiting.catch(() => {});
+  });
+
+  it('reports the next server’s refusal', async () => {
+    await expect(outcome('never@elsewhere.test')).rejects.toMatchObject({ outcome: 'notSent', message: expect.stringContaining('no such mailbox') });
+  });
+
+  it('answers a Bcc copy from the address it was delivered to', async () => {
+    const { submission } = await send(await draft({ subject: 'Quietly to Bikash', to: to(me), bcc: to(them) }));
+    await asha.client.waitForSubmission(submission.id);
+    await arrives('Quietly to Bikash');
+    const thread = await bikash.client.getThread(b, (await find('inbox', 'Quietly to Bikash', bikash, b)).id);
+    expect(thread.emails[0]?.deliveredTo?.map((each) => each.email)).toEqual([them]);
   });
 });

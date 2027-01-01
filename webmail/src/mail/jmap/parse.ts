@@ -101,7 +101,7 @@ export function mailboxes(found: unknown): { list: Mailbox[]; ids: MailboxIds } 
 /** Properties for a list row. */
 export const SUMMARY = ['id', 'threadId', 'mailboxIds', 'keywords', 'from', 'to', 'subject', 'receivedAt', 'preview', 'hasAttachment'];
 /** Properties for reading a message. */
-export const FULL = [...SUMMARY, 'cc', 'bcc', 'textBody', 'htmlBody', 'attachments', 'bodyValues', 'bodyStructure'];
+export const FULL = [...SUMMARY, 'cc', 'bcc', 'replyTo', 'header:Delivered-To:asAddresses:all', 'textBody', 'htmlBody', 'attachments', 'bodyValues', 'bodyStructure'];
 
 export function email(found: Json, mailboxIds: MailboxIds): Email {
   const keywords = record(found.keywords);
@@ -129,6 +129,9 @@ export function email(found: Json, mailboxIds: MailboxIds): Email {
     mailboxIds: Object.fromEntries(Object.keys(record(found.mailboxIds)).map((id) => [mailboxIds.toApp(id), true as const])),
     keywords: Object.fromEntries(KEYWORDS.filter((keyword) => keywords[keyword] === true).map((keyword) => [keyword, true as const])),
     from: addresses(found.from), to: addresses(found.to), cc: addresses(found.cc), bcc: addresses(found.bcc),
+    replyTo: addresses(found.replyTo),
+    // The server puts its own header first; any the sender wrote come after it.
+    deliveredTo: addresses(list(found['header:Delivered-To:asAddresses:all'])[0]),
     subject: line(found.subject, 998), receivedAt: date(found.receivedAt), preview: line(found.preview, 300),
     textBody: encrypted ? 'This message is encrypted. Parewa can’t open it yet.' : body,
     // Never passed on: HTML is not shown until it has a tested sanitizer.

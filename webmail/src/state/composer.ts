@@ -1,6 +1,7 @@
-import { mail, SendError, type Account, type Draft, type Email, type Id, type Submission } from '../mail';
+import { mail, SendError, type Account, type Draft, type Email, type EmailAddress, type Id, type Submission } from '../mail';
 import { displayName, longDate } from './format';
 import { toMailError } from './resource';
+import { navigate } from './router';
 import { createStore } from './store';
 import { dismissToast, showToast } from './toasts';
 import { prefsStore } from './prefs';
@@ -10,13 +11,32 @@ export interface ComposerState {
   key: number;
   draft: Draft;
   size: 'open' | 'minimized' | 'large';
+  /** Opened with words the server doesn't have, so closing must save them first. */
+  unsaved: boolean;
 }
 
 export const composerStore = createStore<ComposerState | null>(null);
 let lastKey = 0;
 
-export const openComposer = (draft: Draft) => composerStore.set({ key: ++lastKey, draft, size: 'open' });
-export const closeComposer = () => composerStore.set(null);
+/** True when the open window has nothing to lose, or has saved it; false when it has to stay. */
+type Leave = () => boolean | Promise<boolean>;
+let leaving: Leave | null = null;
+export function guardComposer(leave: Leave): () => void {
+  leaving = leave;
+  return () => {
+    if (leaving === leave) leaving = null;
+  };
+}
+
+/** Replaces the open window only once its words are safe. */
+export function openComposer(draft: Draft, unsaved = false): void {
+  const open = () => composerStore.set({ key: ++lastKey, draft, size: 'open', unsaved });
+  const may = composerStore.get() && leaving ? leaving() : true;
+  if (may === true) open();
+  else if (may) void may.then((left) => left && open());
+}
+/** With a key, closes that window only: a send that finishes late leaves a newer one alone. */
+export const closeComposer = (key?: number) => composerStore.set((state) => (key === undefined || state?.key === key ? null : state));
 export const resizeComposer = (size: ComposerState['size']) => composerStore.set((state) => state && { ...state, size });
 
 export function newDraft(account: Account, patch: Partial<Draft> = {}): Draft {
@@ -38,10 +58,14 @@ function plainText(email: Email): string {
 }
 
 export function replyDraft(account: Account, email: Email, kind: 'reply' | 'replyAll' | 'forward'): Draft {
-  const own = new Set(account.identities.map((identity) => identity.email));
+  // Addresses are compared without case, as mail servers do in practice.
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const mine = (address: EmailAddress) => account.identities.find((identity) => same(identity.email, address.email));
   const addressed = [...email.to, ...email.cc];
-  const identityId = account.identities.find((identity) => addressed.some((address) => address.email === identity.email))?.id;
-  const isOwn = own.has(email.from[0]?.email ?? '');
+  const sender = email.from[0];
+  const isOwn = Boolean(sender && mine(sender));
+  // Your own message is answered as whoever wrote it; others as whoever it reached, by Bcc too.
+  const identityId = (isOwn ? email.from : [...addressed, ...email.bcc, ...(email.deliveredTo ?? [])]).map(mine).find(Boolean)?.id;
   const quote = plainText(email).split('\n').map((line) => `> ${line}`).join('\n');
   if (kind === 'forward') {
     return newDraft(account, {
@@ -49,8 +73,10 @@ export function replyDraft(account: Account, email: Email, kind: 'reply' | 'repl
       text: `\n\nForwarded message\nFrom: ${displayName(email.from[0])} <${email.from[0]?.email ?? ''}>\nDate: ${longDate(email.receivedAt)}\nSubject: ${email.subject}\n\n${plainText(email)}`,
     });
   }
-  const to = isOwn ? email.to : email.from;
-  const others = addressed.filter((address) => !own.has(address.email) && !to.some((main) => main.email === address.email));
+  // A Reply-To that is not the sender is shown as its address: a name could pass for the sender's.
+  const asked = (email.replyTo ?? []).map((address) => (sender && same(address.email, sender.email) ? address : { name: null, email: address.email }));
+  const to = isOwn ? email.to : asked.length > 0 ? asked : email.from;
+  const others = addressed.filter((address, at) => !mine(address) && !to.some((main) => same(main.email, address.email)) && addressed.findIndex((each) => same(each.email, address.email)) === at);
   return newDraft(account, {
     identityId, to, cc: kind === 'replyAll' ? others : [], subject: prefixed('Re', email.subject), inReplyTo: email.id, threadId: email.threadId,
     text: `\n\nOn ${longDate(email.receivedAt)}, ${displayName(email.from[0])} wrote:\n${quote}`,
@@ -109,7 +135,9 @@ export function followSubmission(submission: Submission): void {
   mail.waitForSubmission(id).then(
     (sent) => {
       done();
-      if (sent) showToast({ message: 'Message sent' });
+      if (sent === 'sent') showToast({ message: 'Message sent' });
+      // The server has it, which is not the same as it having arrived.
+      else if (sent === 'accepted') showToast({ message: 'Your server accepted the message, but delivery isn’t confirmed. A copy is in Sent.', action: { label: 'Open Sent', run: () => navigate({ name: 'mailbox', mailboxId: 'sent', threadId: null }) } });
     },
     (error: unknown) => {
       done();

@@ -3,7 +3,7 @@
  * writes with `ifInState`, so that a change made elsewhere in between is read again rather
  * than overwritten. What could not be changed is reported message by message.
  */
-import { MailError, PartialError, type Id, type Keyword, type UndoState } from '../types';
+import { MailError, PartialError, shownIn, type Id, type Keyword, type TrashContents, type UndoState } from '../types';
 import { chunks, JmapError, type Context } from './context';
 import { ids, line, record, records, type Json } from './parse';
 
@@ -143,20 +143,31 @@ export function actions(context: Context) {
 
   const server = async (accountId: Id, appId: Id) => (await context.folders(accountId)).ids.toServer(appId);
 
-  async function destroyFrom(accountId: Id, emailIds: Id[], mailbox: Id): Promise<Outcome> {
-    return change(context, accountId, emailIds, (email) => {
-      if (!email.mailboxIds[mailbox]) return null;
-      // Filed elsewhere too: only this copy goes.
-      return Object.keys(email.mailboxIds).length > 1 ? { update: { [`mailboxIds/${mailbox}`]: null } } : { destroy: true };
-    });
+  async function trashBox(accountId: Id): Promise<Id> {
+    const trash = await server(accountId, 'trash');
+    if (!trash) throw new MailError('notFound', 'There is no Trash folder.');
+    return trash;
+  }
+
+  async function allIn(accountId: Id, mailbox: Id): Promise<Id[]> {
+    const found = new Set<Id>();
+    for (let position = 0; ; ) {
+      const answer = await context.one('Email/query', { accountId, filter: { inMailbox: mailbox }, position, limit: 500, calculateTotal: true });
+      const page = ids(answer.ids);
+      page.forEach((id) => found.add(id));
+      position += page.length;
+      if (page.length === 0 || position >= Number(answer.total)) return [...found];
+    }
   }
 
   return {
-    async setKeyword(accountId: Id, threadIds: Id[], keyword: Keyword, on: boolean): Promise<UndoState> {
+    async setKeyword(accountId: Id, threadIds: Id[], keyword: Keyword, on: boolean, view: Id | null = null): Promise<UndoState> {
       const sent = await server(accountId, 'sent');
-      return overThreads(accountId, threadIds, 'changed', () => true, (email) => {
-        // Removing a mark leaves the writer's own sent messages alone.
-        if (!on && sent && email.mailboxIds[sent]) return null;
+      const map = (await context.folders(accountId)).ids;
+      const shown = (email: Current) => shownIn(Object.fromEntries(Object.keys(email.mailboxIds).map((id) => [map.toApp(id), true as const])), view);
+      return overThreads(accountId, threadIds, 'changed', shown, (email) => {
+        // Removing a mark leaves the writer's own sent messages alone, except when looking at them.
+        if (!on && view !== 'sent' && sent && email.mailboxIds[sent]) return null;
         if (Boolean(email.keywords[keyword]) === on) return null;
         return { update: { [`keywords/${keyword}`]: on ? true : null } };
       });
@@ -200,30 +211,25 @@ export function actions(context: Context) {
       report(outcome, 'restored', {});
     },
 
-    /** For good, and only what is still in Trash: a message taken out elsewhere stays. */
-    async destroyThreads(accountId: Id, threadIds: Id[]): Promise<void> {
-      const trash = await server(accountId, 'trash');
-      if (!trash) throw new MailError('notFound', 'There is no Trash folder.');
-      const outcome = await destroyFrom(accountId, (await threadEmails(accountId, threadIds)).flat(), trash);
-      if (outcome.done.length === 0) context.changed();
-      if (outcome.done.length === 0 && outcome.failed.length === 0) throw new MailError('conflict', 'Nothing was deleted: these messages are no longer in Trash.');
-      report(outcome, 'deleted', {});
+    async trashContents(accountId: Id, threadIds: Id[] | null): Promise<TrashContents> {
+      const trash = await trashBox(accountId);
+      const wanted = threadIds ? (await threadEmails(accountId, threadIds)).flat() : await allIn(accountId, trash);
+      const { maxGet } = await context.limits();
+      const answers = await Promise.all(chunks(wanted, maxGet).map((part) => context.one('Email/get', { accountId, ids: part, properties: ['id', 'threadId', 'mailboxIds'] })));
+      const found = answers.flatMap((answer) => records(answer.list)).filter((email) => record(email.mailboxIds)[trash] === true);
+      return { emailIds: found.map((email) => String(email.id)), threadIds: [...new Set(found.map((email) => String(email.threadId)))] };
     },
 
-    async emptyMailbox(accountId: Id, mailboxId: Id): Promise<void> {
-      if (mailboxId !== 'trash' && mailboxId !== 'junk') throw new MailError('unsupported', 'Only Trash and Junk can be emptied.');
-      const mailbox = await server(accountId, mailboxId);
-      if (!mailbox) return;
-      const found = new Set<Id>();
-      // Read the whole list first: deleting while paging would move the positions.
-      for (let position = 0; ; ) {
-        const answer = await context.one('Email/query', { accountId, filter: { inMailbox: mailbox }, position, limit: 500, calculateTotal: true });
-        const page = ids(answer.ids);
-        page.forEach((id) => found.add(id));
-        position += page.length;
-        if (page.length === 0 || position >= Number(answer.total)) break;
-      }
-      report(await destroyFrom(accountId, [...found], mailbox), 'deleted', {});
+    /** For good, and only what is still in Trash: a message taken out elsewhere stays. */
+    async destroyEmails(accountId: Id, emailIds: Id[]): Promise<void> {
+      const trash = await trashBox(accountId);
+      const outcome = await change(context, accountId, emailIds, (email) => {
+        if (!email.mailboxIds[trash]) return { fail: 'no longer in Trash, so it was kept' };
+        // Filed elsewhere too: only this copy goes.
+        return Object.keys(email.mailboxIds).length > 1 ? { update: { [`mailboxIds/${trash}`]: null } } : { destroy: true };
+      });
+      if (outcome.failed.length > 0) context.changed();
+      report(outcome, 'deleted', {});
     },
 
     async createMailbox(accountId: Id, name: string): Promise<Id> {

@@ -29,7 +29,7 @@ describe('mock mail', () => {
     await vi.advanceTimersByTimeAsync(9_900);
     expect(await idsIn(client, 'sent')).not.toContain(`t-${id}`);
     await client.cancelSubmission(first.id);
-    expect(await client.waitForSubmission(first.id)).toBe(true);
+    expect(await client.waitForSubmission(first.id)).toBe('cancelled');
     expect(await idsIn(client, 'drafts')).toContain(`t-${id}`);
 
     const second = await client.submitDraft('family', id, 10);

@@ -57,6 +57,9 @@ export function splitQuote(text: string): [own: string, quoted: string] {
 export const isValidEmail = (text: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]+$/.test(text);
 
 /** Reads `Name <a@b.example>` or a bare address. */
+/** The addresses in what was typed into a recipient field. */
+export const typedAddresses = (text: string): EmailAddress[] => text.split(/[,;\n]/).filter((part) => part.trim()).map(parseAddress);
+
 export function parseAddress(text: string): EmailAddress {
   const match = /^(.*?)<([^>]+)>$/.exec(text.trim());
   if (match) return { name: match[1]?.trim().replace(/^"|"$/g, '') || null, email: (match[2] ?? '').trim() };

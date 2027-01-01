@@ -1,21 +1,23 @@
 import { X } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { mail, type EmailAddress, type Id } from '../mail';
-import { displayName, isValidEmail, parseAddress } from '../state/format';
+import { displayName, isValidEmail, typedAddresses } from '../state/format';
 
 interface Props {
   label: string;
   accountId: Id;
   value: EmailAddress[];
   onChange: (value: EmailAddress[]) => void;
+  /** Typed and not yet a chip. The message holds it, so no way of sending or closing drops it. */
+  text: string;
+  onText: (text: string) => void;
   focusFirst?: boolean;
 }
 
 /** Address chips with suggestions from earlier mail. */
-export function Recipients({ label, accountId, value, onChange, focusFirst }: Props) {
+export function Recipients({ label, accountId, value, onChange, text, onText: setText, focusFirst }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState('');
   const [options, setOptions] = useState<EmailAddress[]>([]);
   const [active, setActive] = useState(-1);
 
@@ -35,13 +37,16 @@ export function Recipients({ label, accountId, value, onChange, focusFirst }: Pr
     setOptions([]);
     setActive(-1);
   };
-  const addText = () => add(text.split(/[,;\n]/).filter((part) => part.trim()).map(parseAddress));
+  // Read from the field: a blur can arrive after the message has already taken the text.
+  const addText = () => add(typedAddresses(input.current?.value ?? ''));
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'ArrowDown' && options.length > 0) setActive((active + 1) % options.length);
     else if (event.key === 'ArrowUp' && options.length > 0) setActive((active - 1 + options.length) % options.length);
+    // Ctrl+Enter sends: the message takes what is typed, as it is.
+    else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) return;
     else if ((event.key === 'Enter' || event.key === 'Tab') && options[active]) add([options[active]]);
-    else if ((event.key === 'Enter' || event.key === ',' || event.key === ';') && text.trim() && !event.ctrlKey && !event.metaKey) addText();
+    else if ((event.key === 'Enter' || event.key === ',' || event.key === ';') && text.trim()) addText();
     else if (event.key === 'Backspace' && !text && value.length > 0) return onChange(value.slice(0, -1));
     else if (event.key === 'Escape' && options.length > 0) {
       setOptions([]);

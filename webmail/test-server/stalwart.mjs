@@ -39,7 +39,7 @@ async function ready(url, child) {
  * Sets up and starts a server. `publicUrl` is the address the browser uses (a proxy in
  * front of Stalwart), and `redirectUris` are where sign-in may return to.
  */
-export async function startStalwart({ port = 8080, publicUrl = `http://127.0.0.1:${port}`, redirectUris = [`${publicUrl}/`], bulk = 1200, webUi = true } = {}) {
+export async function startStalwart({ port = 8080, publicUrl = `http://127.0.0.1:${port}`, redirectUris = [`${publicUrl}/`], bulk = 1200, webUi = true, relayPort = 0 } = {}) {
   const binary = process.env.STALWART;
   const cli = process.env.STALWART_CLI;
   if (!binary || !cli) throw new Error('Set STALWART and STALWART_CLI to the 1.3.2 server and 2.0.2 cli (see ci/tools.sh).');
@@ -109,6 +109,11 @@ export async function startStalwart({ port = 8080, publicUrl = `http://127.0.0.1
         grantTypes: { authorizationCode: true, refreshToken: true }, scopes: { mail: true },
       } },
     },
+    // For tests: mail for other domains goes to a stand-in on this machine, never further.
+    ...(relayPort ? [
+      { '@type': 'create', object: 'MtaRoute', value: { r: { '@type': 'Relay', name: 'stand-in', host: '127.0.0.1', port: relayPort, protocol: 'smtp', implicitTls: false, allowInvalidCerts: true } } },
+      { '@type': 'update', object: 'MtaOutboundStrategy', value: { route: { match: { 0: { if: "is_local_domain(rcpt_domain)", then: "'local'" } }, else: "'stand-in'" } } },
+    ] : []),
   ];
   const planFile = join(dir, 'plan.ndjson');
   await writeFile(planFile, plan.map((step) => JSON.stringify(step)).join('\n'));

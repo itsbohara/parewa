@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Attachments } from '../components/Attachments';
 import { hasRemoteImages, MessageBody } from '../components/MessageBody';
 import { Avatar, Button, ErrorState, IconButton, Loading, Menu, Notice } from '../components/ui';
-import { mail, type Account, type Email, type Id, type Mailbox, type SenderChecks, type Thread } from '../mail';
+import { mail, shownIn, type Account, type Email, type Id, type Mailbox, type SenderChecks, type Thread } from '../mail';
 import { openComposer, openDraft, replyDraft } from '../state/composer';
 import { count, displayName, longDate, peopleList, shortDate } from '../state/format';
 import { useHotkeys } from '../state/hotkeys';
@@ -18,10 +18,15 @@ function checksText(checks: SenderChecks): string {
   return checks.dmarc === 'fail' ? 'The sender’s domain is not confirmed (DMARC failed).' : 'The sender’s domain publishes no DMARC policy.';
 }
 
+/** Where a reply would go, when that is not where the message came from. */
+const replyElsewhere = (email: Email) =>
+  (email.replyTo ?? []).map((address) => address.email).filter((address) => !email.from.some((from) => from.email.toLowerCase() === address.toLowerCase()));
+
 function Details({ email }: { email: Email }) {
   const rows: [string, string][] = [
     ['From', email.from.map((a) => `${displayName(a)} <${a.email}>`).join(', ')],
     ['To', email.to.map((a) => a.email).join(', ')],
+    ...(replyElsewhere(email).length > 0 ? [['Reply-To', replyElsewhere(email).join(', ')] as [string, string]] : []),
     ...(email.cc.length > 0 ? [['Cc', email.cc.map((a) => a.email).join(', ')] as [string, string]] : []),
     ['Date', longDate(email.receivedAt)],
     ...(email.checks ? [['Checks', `SPF ${email.checks.spf}, DKIM ${email.checks.dkim}, DMARC ${email.checks.dmarc}`] as [string, string]] : []),
@@ -95,6 +100,7 @@ function Message({ account, email, startOpen, onJunk, onNotJunk, onUnlock }: Mes
       {open && (
         <div className="message-body">
           {details && <Details email={email} />}
+          {replyElsewhere(email).length > 0 && <p className="hint">Replies go to {replyElsewhere(email).join(', ')}</p>}
           {phishing && (
             <Notice
               tone="danger" title="This message looks like phishing"
@@ -150,6 +156,8 @@ interface ReaderProps {
   actions: ThreadActions;
   /** Search results come from many folders, so the folder is named. */
   inSearch: boolean;
+  /** The mailbox on screen, or null for a search. */
+  view: Id | null;
   onBack: () => void;
   onPrevious: (() => void) | null;
   onNext: (() => void) | null;
@@ -178,12 +186,12 @@ export function Reader(props: ReaderProps) {
   return <OpenThread {...props} thread={thread.data} />;
 }
 
-function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, onBack, onPrevious, onNext }: ReaderProps & { thread: Thread }) {
+function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, view, onBack, onPrevious, onNext }: ReaderProps & { thread: Thread }) {
   const [unlocking, setUnlocking] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const received = thread.emails.filter((email) => !email.keywords.$draft);
   const last = received.at(-1);
-  const flagged = thread.emails.some((email) => email.keywords.$flagged);
+  const flagged = thread.emails.some((email) => shownIn(email.mailboxIds, view) && email.keywords.$flagged);
   const inJunk = Boolean(thread.mailboxIds.junk);
   const inTrash = Boolean(thread.mailboxIds.trash);
   const subscriptionId = last?.subscriptionId;
@@ -191,9 +199,9 @@ function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, o
   // Runs once per opened conversation, so "mark as unread" is not undone straight away.
   const onOpen = useEffectEvent(() => {
     heading.current?.focus({ preventScroll: true });
-    if (thread.emails.some((email) => !email.keywords.$seen)) {
+    if (thread.emails.some((email) => shownIn(email.mailboxIds, view) && !email.keywords.$seen)) {
       // Offline it simply stays unread; nothing for the reader to act on.
-      mail.setKeyword(account.id, [threadId], '$seen', true).catch(() => {});
+      mail.setKeyword(account.id, [threadId], '$seen', true, view).catch(() => {});
     }
   });
   useEffect(() => onOpen(), [threadId]);

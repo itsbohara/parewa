@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../backend/jmap';
 import { MessageBody } from '../components/MessageBody';
 import { Toasts } from '../components/Toasts';
-import { mail, MailError, SendError } from '../mail';
+import { mail, MailError, SendError, type Delivery } from '../mail';
 import { readHtml } from '../mail/jmap/htmlText';
 import { email, mailboxes } from '../mail/jmap/parse';
 import { followSubmission } from '../state/composer';
@@ -78,7 +78,7 @@ describe('other review follow-ups', () => {
 
 describe('what the screen says about a send', () => {
   const submission = (id: string, ms = 60_000) => ({ id, draftId: 'd', accountId: 'family', sendAt: Date.now() + ms });
-  const never = () => new Promise<boolean>(() => {});
+  const never = () => new Promise<Delivery>(() => {});
 
   it('keeps saying Sending until the server answers, whatever else is shown', async () => {
     vi.spyOn(mail, 'waitForSubmission').mockImplementation(never);

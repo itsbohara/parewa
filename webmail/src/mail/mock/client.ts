@@ -2,7 +2,9 @@ import type { MailClient } from '../client';
 import {
   MailError,
   SendError,
+  shownIn,
   type Alias,
+  type Delivery,
   type Email,
   type EmailFilter,
   type EncryptionState,
@@ -34,9 +36,9 @@ export interface MockControls {
 
 interface PendingSubmission extends Submission {
   timer: ReturnType<typeof setTimeout>;
-  settle: (sent: boolean) => void;
+  settle: (how: Delivery) => void;
   fail: (error: MailError) => void;
-  done: Promise<boolean>;
+  done: Promise<Delivery>;
 }
 
 const encryptionOff: EncryptionState = { status: 'off', encryptNewMail: false, since: null };
@@ -51,6 +53,7 @@ export function createMockMail(options: { latency: number }): { client: MailClie
   /** Reads answered before. They are instant next time and still work offline. */
   let warm = new Set<string>();
   let submissions = new Map<Id, PendingSubmission>();
+  const cancelled = new Set<Id>();
   const listeners = new Set<() => void>();
 
   const nextId = (prefix: string): Id => `${prefix}-${++counter}`;
@@ -156,8 +159,8 @@ export function createMockMail(options: { latency: number }): { client: MailClie
       preview: isLocked(accountId, last) ? null : last.preview,
       receivedAt: last.receivedAt,
       messageCount: emails.length,
-      unread: emails.some((email) => !email.keywords.$seen),
-      flagged: emails.some((email) => email.keywords.$flagged),
+      unread: emails.some((email) => shownIn(email.mailboxIds, inMailbox) && !email.keywords.$seen),
+      flagged: emails.some((email) => shownIn(email.mailboxIds, inMailbox) && email.keywords.$flagged),
       hasAttachment: emails.some((email) => redact(accountId, email).attachments.length > 0),
       encrypted: emails.some((email) => email.encrypted),
       draftId: last.keywords.$draft ? last.id : null,
@@ -245,7 +248,7 @@ export function createMockMail(options: { latency: number }): { client: MailClie
       mailboxIds: { sent: true }, keywords: { $seen: true }, sendError: null, receivedAt: new Date().toISOString(),
     }));
     changed();
-    submission.settle(true);
+    submission.settle('sent');
   }
 
   const client: MailClient = {
@@ -338,10 +341,10 @@ export function createMockMail(options: { latency: number }): { client: MailClie
         const movable = (email: Email) => (from ? email.mailboxIds[from] : !email.mailboxIds.sent && !email.mailboxIds.drafts);
         return update(accountId, (email) => ids.has(email.threadId) && Boolean(movable(email)), () => ({ mailboxIds: { [to]: true } }));
       }),
-    setKeyword: (accountId, threadIds, keyword, on) =>
+    setKeyword: (accountId, threadIds, keyword, on, view = null) =>
       write(() => {
         const ids = new Set(threadIds);
-        const pick = (email: Email) => ids.has(email.threadId) && (on || !email.mailboxIds.sent);
+        const pick = (email: Email) => ids.has(email.threadId) && shownIn(email.mailboxIds, view) && (on || view === 'sent' || !email.mailboxIds.sent);
         return update(accountId, pick, (email) => {
           const { [keyword]: _removed, ...others } = email.keywords;
           return { keywords: on ? { ...others, [keyword]: true } : others };
@@ -349,16 +352,17 @@ export function createMockMail(options: { latency: number }): { client: MailClie
       }),
     restore: (accountId, previous) =>
       write(() => void update(accountId, (email) => email.id in previous, (email) => previous[email.id] ?? {})),
-    destroyThreads: (accountId, threadIds) =>
-      write(() => {
-        const ids = new Set(threadIds);
-        const entry = data(accountId);
-        entry.emails = entry.emails.filter((email) => !ids.has(email.threadId) || email.mailboxIds.sent);
+    trashContents: (accountId, threadIds) =>
+      read(`trash/${accountId}/${version}/${JSON.stringify(threadIds)}`, () => {
+        const wanted = threadIds && new Set(threadIds);
+        const found = data(accountId).emails.filter((email) => email.mailboxIds.trash && (!wanted || wanted.has(email.threadId)));
+        return { emailIds: found.map((email) => email.id), threadIds: [...new Set(found.map((email) => email.threadId))] };
       }),
-    emptyMailbox: (accountId, mailboxId) =>
+    destroyEmails: (accountId, emailIds) =>
       write(() => {
+        const wanted = new Set(emailIds);
         const entry = data(accountId);
-        entry.emails = entry.emails.filter((email) => !email.mailboxIds[mailboxId]);
+        entry.emails = entry.emails.filter((email) => !wanted.has(email.id) || !email.mailboxIds.trash);
       }),
 
     loadRemoteImage: mockImage,
@@ -432,7 +436,7 @@ export function createMockMail(options: { latency: number }): { client: MailClie
         update(accountId, (email) => email.id === draftId, () => ({ mailboxIds: {}, sendError: null }));
         let settle: PendingSubmission['settle'] = () => {};
         let fail: PendingSubmission['fail'] = () => {};
-        const done = new Promise<boolean>((resolve, reject) => {
+        const done = new Promise<Delivery>((resolve, reject) => {
           settle = resolve;
           fail = reject;
         });
@@ -449,12 +453,13 @@ export function createMockMail(options: { latency: number }): { client: MailClie
       if (!submission) throw new MailError('notFound', 'The message has already left.');
       clearTimeout(submission.timer);
       submissions.delete(submissionId);
+      cancelled.add(submissionId);
       update(submission.accountId, (email) => email.id === submission.draftId, () => ({ mailboxIds: { drafts: true } }));
       changed();
-      submission.settle(false);
+      submission.settle('cancelled');
     },
     recoverSubmissions: async () => [],
-    waitForSubmission: (submissionId) => submissions.get(submissionId)?.done ?? Promise.resolve(true),
+    waitForSubmission: (submissionId) => submissions.get(submissionId)?.done ?? Promise.resolve(cancelled.has(submissionId) ? 'cancelled' : 'sent'),
 
     getSubscriptions: (accountId) =>
       read(`subscriptions/${accountId}`, () => {
