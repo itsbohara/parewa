@@ -1,5 +1,6 @@
 import { SquarePen } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Divider } from './components/Divider';
 import { Palette } from './components/Palette';
 import { Drawer, Sidebar } from './components/Sidebar';
 import { ShortcutsDialog } from './components/Shortcuts';
@@ -17,6 +18,8 @@ import { SignIn } from './screens/SignIn';
 import { closeComposer, composerStore, newDraft, openComposer } from './state/composer';
 import { useHotkeys } from './state/hotkeys';
 import { openPalette, paletteStore } from './state/palette';
+import { paneStyle } from './state/panes';
+import { prefsStore } from './state/prefs';
 import { useOnline, useResource } from './state/resource';
 import { navigate, useRoute } from './state/router';
 import { endSession, sessionStore, startSession } from './state/session';
@@ -70,6 +73,7 @@ function Shell({ accounts }: { accounts: Account[] }) {
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
   const palette = paletteStore.use();
+  const { sidebarWidth } = prefsStore.use();
   const write = () => openComposer(newDraft(account));
 
   useHotkeys({ c: write, z: runLatestUndo, '/': openPalette, '?': () => setHelp(true) });
@@ -95,8 +99,9 @@ function Shell({ accounts }: { accounts: Account[] }) {
   const reading = (route.name === 'mailbox' || route.name === 'search') && route.threadId !== null;
 
   return (
-    <div className="shell" data-reading={reading || undefined}>
+    <div className="shell" data-reading={reading || undefined} style={paneStyle('sidebar', sidebarWidth)}>
       <Sidebar {...sidebar} />
+      <Divider pane="sidebar" label="Resize sidebar" />
       <main className="main">
         <Banners key={account.id} account={account} />
         {(route.name === 'mailbox' || route.name === 'search') && <MailScreen account={account} mailboxes={mailboxes.data ?? []} route={route} onOpenMenu={openMenu} />}

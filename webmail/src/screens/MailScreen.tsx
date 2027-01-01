@@ -1,5 +1,6 @@
 import { Archive, FolderInput, Mail, Menu as MenuIcon, Search, Star, Trash, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Divider } from '../components/Divider';
 import { ThreadList, ThreadListSkeleton, type RowActions } from '../components/ThreadList';
 import { Button, ConfirmDialog, EmptyState, ErrorState, IconButton, Menu } from '../components/ui';
 import { mail, type Account, type EmailFilter, type Id, type Mailbox, type ThreadSummary } from '../mail';
@@ -8,6 +9,8 @@ import { count } from '../state/format';
 import { useHotkeys } from '../state/hotkeys';
 import { SPLIT } from '../state/media';
 import { openPalette } from '../state/palette';
+import { paneStyle } from '../state/panes';
+import { prefsStore } from '../state/prefs';
 import { useResource } from '../state/resource';
 import { href, navigate, type Route } from '../state/router';
 import { parseSearch, toggleOperator } from '../state/search';
@@ -76,6 +79,7 @@ export function MailScreen({ account, mailboxes, route, onOpenMenu }: Props) {
 function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
   const mailbox = route.name === 'mailbox' ? mailboxes.find((candidate) => candidate.id === route.mailboxId) : undefined;
   const mailboxId = route.name === 'mailbox' ? route.mailboxId : null;
+  const { listWidth } = prefsStore.use();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [limit, setLimit] = useState(100);
   const [selected, setSelected] = useState<ReadonlySet<Id>>(nothing);
@@ -215,7 +219,7 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
   const at = openId ? threads.findIndex((thread) => thread.id === openId) : -1;
 
   return (
-    <div className="panes" data-reading={openId ? '' : undefined}>
+    <div className="panes" data-reading={openId ? '' : undefined} style={paneStyle('list', listWidth)}>
       <section className="list-pane" aria-label={title}>
         <div className="bar list-bar" role={selected.size > 0 ? 'toolbar' : undefined} aria-label={selected.size > 0 ? 'Selected conversations' : undefined} data-bulk={selected.size > 0 || undefined}>
           <IconButton className="open-menu" label="Open menu" icon={MenuIcon} onClick={onOpenMenu} />
@@ -276,6 +280,7 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
         )}
         {body}
       </section>
+      {openId && <Divider pane="list" label="Resize message list" />}
       {openId && (
         <div className="reader-pane">
           <Reader

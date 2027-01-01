@@ -59,7 +59,9 @@
   --weight-strong: 560;
 
   /* Layout */
+  /* Default pane widths. The limits are in src/state/panes.ts. */
   --sidebar: 224px;
+  --list: max(400px, 41%);
   --bar: 48px;
   --control: 30px;
   --gutter: 16px;

@@ -69,6 +69,10 @@ Every colour, size, radius and shadow is a token in `src/styles/tokens.css`, wit
 - One icon set at 16px. No icon that only decorates.
 - Short labels. Explain only what the reader could get wrong.
 
+### Pane widths
+
+Drag the line beside the sidebar or the message list. With the keyboard, Tab to it and use the arrow keys (Shift for bigger steps), Home and End; double-click or Enter goes back to the default. Widths are saved with the other preferences. The limits are in `src/state/panes.ts`, the defaults in `tokens.css`.
+
 ### Replacing the mock with JMAP
 
 Write a class that implements `MailClient` and return it from `src/mail/index.ts`. Then delete `src/mail/mock/`, `mockControls`, `StateSwitcher` and the `?state=` lines in `main.tsx`.
