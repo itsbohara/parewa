@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
-import { mockControls } from '../mail';
+import { mockControls } from '../mail/mock/active';
 import { sessionStore } from '../state/session';
 
 const openAt = (hash: string) => {

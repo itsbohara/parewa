@@ -1,6 +1,6 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { mockControls } from '../mail';
+import { mockControls } from '../mail/mock/active';
 import { closeComposer } from '../state/composer';
 import { sessionStore } from '../state/session';
 import { toastStore } from '../state/toasts';
@@ -15,6 +15,8 @@ HTMLDialogElement.prototype.showModal = function showModal() { this.open = true;
 HTMLDialogElement.prototype.close = function close() { this.open = false; };
 
 beforeEach(() => {
+  sessionStorage.removeItem('parewa.oauth');
+  sessionStorage.removeItem('parewa.pkce');
   window.location.hash = '';
   mockControls.reset();
   sessionStore.set({ signedIn: true, accountId: 'family' });

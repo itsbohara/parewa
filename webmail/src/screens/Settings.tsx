@@ -1,3 +1,4 @@
+import { backend } from '#backend';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Page } from '../components/Page';
@@ -9,7 +10,6 @@ import { href, type SettingsSection } from '../state/router';
 import { switchAccount } from '../state/session';
 import { attempt } from '../state/threadActions';
 import { showToast } from '../state/toasts';
-import { EncryptionSettings } from './EncryptionSettings';
 
 const sections: { id: SettingsSection; label: string }[] = [
   { id: 'accounts', label: 'Accounts and domains' },
@@ -24,13 +24,14 @@ function Accounts({ accounts, current }: { accounts: Account[]; current: Account
   return (
     <>
       <p className="hint">Your admin adds accounts and domains on the server.</p>
+      {mail.readOnly && <p className="hint">This version only reads mail. Sending and changing mail are not connected yet.</p>}
       {accounts.map((account) => (
         <section key={account.id} className="account">
           <header>
             <div><h3>{account.name}</h3><p className="hint break">{account.email}</p></div>
             {account.id === current.id ? <span className="hint">Open now</span> : <Button aria-label={`Switch to ${account.name}`} onClick={() => switchAccount(account.id)}>Switch</Button>}
           </header>
-          <h4>Domains</h4>
+          {account.domains.length > 0 && <h4>Domains</h4>}
           <ul>
             {account.domains.map((domain) => (
               <li key={domain.name} className="domain" data-status={domain.status}>
@@ -39,7 +40,7 @@ function Accounts({ accounts, current }: { accounts: Account[]; current: Account
               </li>
             ))}
           </ul>
-          <h4>Send as</h4>
+          {account.identities.length > 0 && <h4>Send as</h4>}
           <ul>{account.identities.map((identity) => <li key={identity.id} className="break">{identity.name} ({identity.email})</li>)}</ul>
         </section>
       ))}
@@ -87,6 +88,7 @@ function Section({ section, accounts, current }: { section: SettingsSection; acc
     case 'privacy':
       return (
         <>
+          {mail.readOnly ? <p>Remote images and other remote content are never loaded. HTML formatting is not shown yet.</p> : <>
           <Switch label="Always load remote images" hint="Senders can use images to see when you open a message. Suspicious mail never loads them." checked={prefs.remoteImages === 'always'} onChange={(on) => setPrefs({ remoteImages: on ? 'always' : 'ask' })} />
           <h3>Senders whose images always load</h3>
           {prefs.trustedSenders.length === 0 ? <p className="hint">None yet. Choose “Always for this sender” in a message to add one.</p> : (
@@ -94,12 +96,13 @@ function Section({ section, accounts, current }: { section: SettingsSection; acc
               {prefs.trustedSenders.map((email) => <li key={email}><span className="break">{email}</span><Button aria-label={`Remove ${email}`} onClick={() => setPrefs({ trustedSenders: prefs.trustedSenders.filter((other) => other !== email) })}>Remove</Button></li>)}
             </ul>
           )}
+          </>}
           <h3>Who can read your mail</h3>
-          <p>The person who runs your server can read stored mail, and the outgoing relay handles every message you send. <a href={href({ name: 'settings', section: 'encryption' })}>Encryption</a> narrows this for new mail, within limits.</p>
+          <p>The person who runs your server can read stored mail, and the outgoing relay handles every message you send.{!mail.readOnly && <> <a href={href({ name: 'settings', section: 'encryption' })}>Encryption</a> narrows this for new mail, within limits.</>}</p>
         </>
       );
     case 'encryption':
-      return <EncryptionSettings account={current} />;
+      return backend.parts && <backend.parts.EncryptionSettings account={current} />;
     case 'shortcuts':
       return (
         <>
@@ -111,13 +114,14 @@ function Section({ section, accounts, current }: { section: SettingsSection; acc
 }
 
 export function Settings({ accounts, account, section, onOpenMenu }: { accounts: Account[]; account: Account; section: SettingsSection | null; onOpenMenu: () => void }) {
-  const shown = section ?? 'accounts';
+  const available = sections.filter(({ id }) => !mail.readOnly || (id !== 'writing' && id !== 'encryption'));
+  const shown = available.find(({ id }) => id === section)?.id ?? 'accounts';
   return (
     <Page title="Settings" onOpenMenu={onOpenMenu}>
       {/* On a phone the list and the section are separate screens. */}
       <div className="settings" data-section={section ?? undefined}>
         <nav aria-label="Settings">
-          {sections.map(({ id, label }) => (
+          {available.map(({ id, label }) => (
             <a key={id} href={href({ name: 'settings', section: id })} aria-current={id === shown ? 'page' : undefined}>{label}</a>
           ))}
         </nav>

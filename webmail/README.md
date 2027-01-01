@@ -1,29 +1,136 @@
-# Parewa webmail prototype
+# Parewa webmail
 
-A clickable prototype of the webmail planned for [v0.3](../docs/roadmap.md#v03-own-jmap-webmail). It has no backend: all mail is sample data in memory, nothing is sent, and the encryption is a mock-up with no cryptography. Reloading the page resets the mail.
+The webmail planned for [v0.3](../docs/roadmap.md#v03-own-jmap-webmail). It runs in one of two ways, chosen when it is started or built:
+
+- **`jmap`**: reads mail from a real Stalwart server. **Read only** for now (step 1).
+- **`mock`**: the clickable prototype with sample mail in memory, for design work and tests. Nothing is sent and the encryption is a mock-up with no cryptography.
+
+A `jmap` build contains no sample data and never falls back to it. There is no default inside Vite: a run without `--mode jmap` or `--mode mock` stops with an error.
 
 ## Run it
 
-Needs Node.js 22.12 or newer.
-
-```sh
-cd webmail
-npm ci
-npm run dev        # http://localhost:5173
-```
-
-Any email address and password work. Don't use a real password.
+Needs Node.js 22.12 or newer. `npm ci` first.
 
 | Command | What it does |
 |---|---|
-| `npm run typecheck` | TypeScript, no output files |
-| `npm run lint` | ESLint, including React hooks and accessibility rules |
-| `npm test` | Vitest: the mock mail layer and the main flows |
-| `npm run build` | Typecheck, then a static site in `dist/` that can be served from any path |
+| `npm run dev` | Mock, on http://localhost:5173. Any email address and password work; don't use a real one |
+| `npm run dev:jmap` | Real server, on http://localhost:5173 |
+| `npm run stalwart` | A throwaway local Stalwart with test accounts and mail, for `dev:jmap` |
+| `npm run build` | Typecheck, then the real-server site in `dist/` |
+| `npm run build:mock` | The same for the mock; can be served from any path |
+| `npm run typecheck`, `npm run lint` | TypeScript; ESLint with React hooks and accessibility rules |
+| `npm test` | Vitest: both mail layers and the main flows, no server needed |
+| `npm run test:stalwart` | The JMAP client against a real Stalwart |
 
-These checks are not part of the repository's CI yet.
+CI runs all of these checks in [webmail.yml](../.github/workflows/webmail.yml).
 
-## See every state
+## Against a local Stalwart
+
+You need the native Stalwart **1.3.2** and stalwart-cli **2.0.2**, on Linux. [`ci/tools.sh`](../ci/tools.sh) downloads them, checksum-pinned (it needs `xz`), and prints where they are:
+
+```sh
+eval "$(../ci/tools.sh /tmp/parewa-tools | grep '^STALWART' | sed 's/^/export /')"
+npm run stalwart          # prints two test accounts; Ctrl+C removes the server
+npm run dev:jmap          # in a second terminal
+```
+
+Open http://localhost:5173, press **Sign in**, and enter a printed account on Stalwart's page. The test server needs ports 8080 and (for the tests) 18080 free. Its passwords are made up at each start. On first start it downloads Stalwart's sign-in page from GitHub.
+
+To use another address for the app, set `APP_URL` for `npm run stalwart` (it registers that address for sign-in) and start `dev:jmap` on it. `STALWART_PROXY` points `dev:jmap` at a Stalwart other than `http://127.0.0.1:8080`.
+
+## What works against a real server
+
+Sign in and out, accounts, mailboxes with counts and folders, conversation lists that load as you scroll, reading a conversation, search (including `from:`, `to:`, `subject:`, `in:`, `is:unread`, `is:starred`, `has:attachment`), storage quota, attachment download, and new mail appearing by itself.
+
+Not connected, so hidden: writing, sending, drafts editing, move, archive, delete, star, mark read, new folders, aliases, newsletter senders, encryption, signatures and remote images. Opening a message does **not** mark it read.
+
+- **Plain text only.** For HTML-only mail the text is taken out of the HTML and a note says so. HTML is not rendered until it has a tested sanitizer (step 3). Nothing remote is loaded.
+- **Web addresses in a message are shown as text,** not links. One written with non-Latin or hidden characters is shown the way a browser would read it (`xn--…`, `%…`).
+- **Attachments** are saved, never opened. Programs, and files a browser would run script from (`.html`, `.svg` and similar), ask first.
+- **Changes** are found by polling every 30 seconds while the tab is visible, and on focus. Push over EventSource would need a streamed `fetch`, because `EventSource` can't send a token.
+- **Folders** deeper than two levels are shown directly under their top folder.
+- A folder full of thousands of messages loads in pages; dragging the scrollbar to the far end fetches everything above it.
+
+## Sign-in and what is stored
+
+OAuth 2.0 authorization code flow with PKCE (S256). "Sign in" goes to Stalwart's own page; the password (and a second factor, if set) is typed there and **this app never sees it**. The alternative, sending the password with each request (Basic auth), would mean keeping it in the page. Stalwart's [OAuth docs](https://stalw.art/docs/auth/oauth/clients/) allow only loopback and app-scheme redirects for clients that register themselves, so a web app needs a client [registered by the admin](#serving-it-behind-caddy).
+
+| Kept | Where | For how long |
+|---|---|---|
+| Access token | Memory | Until the page is closed or reloaded; Stalwart expires it after 1 hour |
+| Refresh token | `sessionStorage` | Until sign-out or the tab closes (a browser that restores tabs may restore it). Stalwart drops it after 30 days unused, and replaces it at each use |
+| PKCE verifier and state | `sessionStorage` | One redirect |
+| A random id for the tab | `sessionStorage` | The tab |
+| Which account is open; signed in or not | `sessionStorage` | The tab |
+| Theme, density, pane widths, shortcuts | `localStorage` | Until cleared |
+
+Mail is kept in memory only. Sign-out revokes the grant on the server; if the server can't be reached, the browser still forgets the tokens.
+
+Limits worth knowing:
+
+- **The token could do more than this app does.** Stalwart has no read-only scope: `urn:ietf:params:oauth:scope:mail` also allows changing and sending mail. Read only is enforced by this client, which refuses every JMAP method outside a short list.
+- A script injected into the page could read the refresh token and send it away. Builds carry a Content Security Policy that allows only their own origin for scripts and requests, but **CSP does not stop a script from leaving the page** for another address with the token in it. The real protection is that server text is never inserted as HTML.
+- A duplicated tab copies the refresh token, and two tabs using it would end the session in both. The copy notices (with [Web Locks](https://developer.mozilla.org/docs/Web/API/Web_Locks_API)), drops its copy and asks to sign in.
+- A reload while a token is being renewed keeps the session: Stalwart 1.3.2 accepts the previous refresh token again for a short while (it did after 45 seconds, and did not after 75).
+
+## Serving it behind Caddy
+
+Not part of the v0.1 stack, which is unchanged. The app and the requests it makes share one origin, so Stalwart needs no CORS. Sign-in happens on `MAIL_HOSTNAME`; only four paths are passed through on the webmail name.
+
+Give it **a hostname of its own**, here `new.example.com`, with a DNS record pointing at the server. Don't use `{$WEBMAIL_HOSTNAME}`: that name already belongs to SnappyMail in [`config/caddy/Caddyfile`](../config/caddy/Caddyfile), which you still need for sending. A second block for the same name makes Caddy refuse the whole file (`ambiguous site definition`), and the next restart would take the mail site down with it.
+
+1. Build with `npm ci && npm run build` in `webmail/`.
+2. Add this line under the `caddy` service's `volumes:` in `compose.yaml`. It has to be that file: `parewa` commands read no override file, so a mount kept elsewhere is lost when they recreate Caddy.
+
+   ```yaml
+         - ./webmail/dist:/srv/webmail:ro
+   ```
+
+3. Append this to `config/caddy/Caddyfile`, with your own hostname on the first line:
+
+   ```caddyfile
+   new.example.com {
+   	header {
+   		Content-Security-Policy "frame-ancestors 'none'"
+   		Referrer-Policy no-referrer
+   		X-Content-Type-Options nosniff
+   		Strict-Transport-Security "max-age=31536000"
+   	}
+   	@stalwart path /jmap/* /auth/token /auth/revoke /.well-known/oauth-authorization-server
+   	handle @stalwart {
+   		reverse_proxy https://stalwart:443 {
+   			transport http {
+   				tls_server_name {$MAIL_HOSTNAME}
+   			}
+   		}
+   	}
+   	handle {
+   		root * /srv/webmail
+   		file_server
+   	}
+   }
+   ```
+
+4. Check the file **before** anything restarts, from the Parewa Mail folder. Only go on if it ends with `Valid configuration`:
+
+   ```sh
+   docker compose exec -T caddy caddy validate --adapter caddyfile --config - < config/caddy/Caddyfile
+   ```
+
+5. Apply it: `docker compose up -d --force-recreate caddy`.
+
+Then register the webmail once, as the administrator (the redirect address must match exactly, with the trailing slash):
+
+```sh
+stalwart-cli create OAuthClient --field clientId=parewa-webmail \
+  --field description='Parewa Mail webmail' \
+  --field 'redirectUris={"https://new.example.com/":true}' \
+  --field 'scopes={"mail":true}'
+```
+
+Another client id can be built in with `VITE_OAUTH_CLIENT_ID`. Stalwart's public URL must be `https://MAIL_HOSTNAME`, as in `compose.yaml`.
+
+## See every state (mock)
 
 The small **Mock** button in the corner, or `Ctrl+Shift+.`, opens the mock states. It turns conditions on and off (they can be combined) and jumps to screens that are hard to find. It is a development tool: it shows with `npm run dev`, in a build made with `VITE_MOCK_STATES=1`, and whenever the address has `?state=`. The address keeps the choice, so a state can be linked to:
 
@@ -51,12 +158,14 @@ React, TypeScript and Vite, with plain CSS and hash routes. Runtime additions ar
 ```
 src/mail/types.ts     mail types, named after JMAP
 src/mail/client.ts    MailClient: everything the screens may ask for
-src/mail/index.ts     the one place that picks an implementation
+src/mail/jmap/        OAuth sign-in, the read-only JMAP client, parsing of server data
 src/mail/mock/        sample data, the mock client and its conditions
+src/backend/          what differs on screen between the two; vite.config.ts picks one
 src/state/            routes, preferences, session, composer, data loading
 src/components/       shared parts
 src/screens/          one file per screen
 src/styles/           tokens.css, then shared parts (base.css) and screens (app.css)
+test-server/          local Stalwart with seeded mail
 ```
 
 ### Look
@@ -73,28 +182,29 @@ Every colour, size, radius and shadow is a token in `src/styles/tokens.css`, wit
 
 Drag the line beside the sidebar or the message list. With the keyboard, Tab to it and use the arrow keys (Shift for bigger steps), Home and End; double-click or Enter goes back to the default. Widths are saved with the other preferences. The limits are in `src/state/panes.ts`, the defaults in `tokens.css`.
 
-### Replacing the mock with JMAP
+### Connecting the rest
 
-Write a class that implements `MailClient` and return it from `src/mail/index.ts`. Then delete `src/mail/mock/`, `mockControls`, `StateSwitcher` and the `?state=` lines in `main.tsx`.
+| `MailClient` | JMAP | On Stalwart 1.3.2 |
+|---|---|---|
+| `moveThreads`, `setKeyword`, `restore`, `destroyThreads` | `Email/set`, `Mailbox/set` | Standard |
+| `saveDraft`, `submitDraft`, `cancelSubmission` | `Email/set`, `EmailSubmission/set` | Delayed send and cancel work, see below |
+| `uploadBlob` | Upload URL of the session | Standard |
+| `suggestAddresses`, `updateSignature` | `ContactCard/query`, `Identity/set` | Not tried |
+| Aliases | `x:MaskedEmail/get`, `/set` (`urn:stalwart:jmap`) | See below |
+| Blocking | `x:BlockedSender/get`, `/set` (`urn:stalwart:jmap`), or `SieveScript/set` | See below |
+| Unsubscribing | No method | A small server part, for RFC 8058 |
 
-| `MailClient` | JMAP |
-|---|---|
-| `getAccounts`, `getMailboxes` | Session object, `Identity/get`, `Mailbox/get` |
-| `queryThreads`, `getThread` | `Email/query` with `collapseThreads`, `Thread/get`, `Email/get` |
-| `moveThreads`, `setKeyword`, `restore`, `destroyThreads` | `Email/set` |
-| `saveDraft`, `submitDraft`, `cancelSubmission` | `Email/set`, `EmailSubmission/set` with a delayed send and `undoStatus` |
-| `uploadBlob`, `downloadBlob` | Upload and download URLs of the session |
-| `getQuota` | `Quota/get` |
-| `subscribe` | EventSource or WebSocket push |
-| Aliases, blocking, unsubscribing, encryption | No standard method. Needs Stalwart's own API, Sieve rules or a small server part |
+### Findings (Stalwart 1.3.2, tried on a local server, 2027-01-01)
+
+- **Delayed send works.** The session advertises `maxDelayedSend` of 30 days and `FUTURERELEASE`. A submission with `HOLDFOR` in the envelope is `pending`; setting `undoStatus` to `canceled` stopped it and it never arrived. After delivery the same request fails with `cannotUnsend`. Tried with local delivery, not through a relay.
+- **Aliases (masked addresses):** `x:MaskedEmail/set` created one with a password sign-in. With a token of only the `mail` scope the server answered `forbidden`, so the webmail will need another scope (probably `urn:stalwart:oauth:scope:settings` or `full`; not tried).
+- **Blocked senders:** `x:BlockedSender/get` answers with a `mail` token. The [docs](https://stalw.art/docs/ref/object/blocked-sender/) say such mail goes to Junk, not that it is refused. Creating one was not tried. `SieveScript/get` also answers with a `mail` token.
 
 ### Open before v0.3
 
-None of this has been checked against a real Stalwart server.
-
-- **HTML mail** is shown in a sandboxed frame that runs no scripts and allows no network. It still needs a tested sanitizer, and a decision on proxying remote images.
-- **Undo send** relies on the server holding the message. Check that Stalwart supports delayed sending and cancelling.
+- **HTML mail** needs a tested sanitizer, and a decision on proxying remote images. The mock shows it in a sandboxed frame.
 - **One-click unsubscribe** (RFC 8058) is a request from the server side; a browser can't send it across sites.
-- **Phishing and spam reasons** are written by hand here. Decide what the server can supply.
+- **Phishing and spam reasons** are written by hand in the mock. Decide what the server can supply. The real client shows no sender checks yet.
 - **Encryption texts** follow the limits in [architecture.md](../docs/architecture.md#encryption-at-rest-verified). Recheck them against the final design.
 - **Writing** is plain text only. Decide whether formatting is needed.
+- **Not tried:** a real server behind Caddy with TLS, two-factor sign-in, shared or group accounts, encrypted mail, a screen reader, a physical phone.

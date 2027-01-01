@@ -59,6 +59,10 @@ export interface Email {
   textBody: string | null;
   htmlBody: string | null;
   attachments: Attachment[];
+  /** The sender wrote HTML only; `textBody` is the text taken out of it. */
+  htmlOnly?: boolean;
+  /** The text was too long to fetch whole. */
+  truncated?: boolean;
   checks: SenderChecks | null;
   warning: Warning | null;
   /** Id of the mailing list subscription this came from, if any. */
@@ -218,7 +222,8 @@ export type MailErrorCode =
   | 'tooLarge'
   | 'passphrase'
   | 'limit'
-  | 'notFound';
+  | 'notFound'
+  | 'unsupported';
 
 export class MailError extends Error {
   readonly code: MailErrorCode;

@@ -248,6 +248,9 @@ export function createMockMail(options: { latency: number }): { client: MailClie
   }
 
   const client: MailClient = {
+    readOnly: false,
+    isSample: true,
+
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

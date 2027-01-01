@@ -1,6 +1,6 @@
 import { Archive, AtSign, CircleHelp, File, Folder, Inbox, LogOut, Newspaper, OctagonAlert, Search, Send, Settings, SquarePen, SunMoon, Trash, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { Mailbox } from '../mail';
+import { mail, type Mailbox } from '../mail';
 import { useDark } from '../state/media';
 import { closePalette } from '../state/palette';
 import { setPrefs } from '../state/prefs';
@@ -43,15 +43,17 @@ export function Palette({ mailboxes, onCompose, onShortcuts, onSignOut }: Props)
 
   const query = text.trim();
   const commands: Command[] = [
-    { label: 'Compose', icon: SquarePen, shortcut: 'C', run: onCompose },
+    ...(mail.readOnly ? [] : [{ label: 'Compose', icon: SquarePen, shortcut: 'C', run: onCompose }]),
     ...mailboxes.map((mailbox): Command => ({
       label: `Go to ${mailbox.name}`, icon: mailboxIcons[mailbox.id] ?? Folder, hidden: mailbox.role !== 'inbox' && mailbox.role !== 'drafts' && mailbox.role !== 'sent',
       run: () => navigate({ name: 'mailbox', mailboxId: mailbox.id, threadId: null }),
     })),
-    { label: 'Go to Newsletter senders', icon: Newspaper, hidden: true, run: () => navigate({ name: 'senders', tab: 'active' }) },
-    { label: 'Go to Aliases', icon: AtSign, hidden: true, run: () => navigate({ name: 'aliases' }) },
+    ...(mail.readOnly ? [] : [
+      { label: 'Go to Newsletter senders', icon: Newspaper, hidden: true, run: () => navigate({ name: 'senders', tab: 'active' }) },
+      { label: 'Go to Aliases', icon: AtSign, hidden: true, run: () => navigate({ name: 'aliases' }) },
+    ]),
     { label: 'Settings', icon: Settings, run: () => navigate({ name: 'settings', section: null }) },
-    ...settings.map(([section, name]): Command => ({ label: `Settings: ${name}`, icon: Settings, hidden: true, run: () => navigate({ name: 'settings', section }) })),
+    ...settings.filter(([section]) => !mail.readOnly || (section !== 'writing' && section !== 'encryption')).map(([section, name]): Command => ({ label: `Settings: ${name}`, icon: Settings, hidden: true, run: () => navigate({ name: 'settings', section }) })),
     { label: dark ? 'Use light theme' : 'Use dark theme', icon: SunMoon, run: () => setPrefs({ theme: dark ? 'light' : 'dark' }) },
     { label: 'Keyboard shortcuts', icon: CircleHelp, shortcut: '?', run: onShortcuts },
     { label: 'Sign out', icon: LogOut, hidden: true, run: onSignOut },

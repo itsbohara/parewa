@@ -1,20 +1,16 @@
+import { backend } from '#backend';
 import { SquarePen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Divider } from './components/Divider';
 import { Palette } from './components/Palette';
 import { Drawer, Sidebar } from './components/Sidebar';
 import { ShortcutsDialog } from './components/Shortcuts';
-import { StateSwitcher } from './components/StateSwitcher';
 import { Toasts } from './components/Toasts';
-import { ErrorState, Loading } from './components/ui';
-import { UnlockDialog } from './components/Unlock';
+import { Page } from './components/Page';
+import { Button, EmptyState, ErrorState, Loading } from './components/ui';
 import { mail, type Account } from './mail';
-import { Aliases } from './screens/Aliases';
-import { Composer } from './screens/Composer';
 import { MailScreen } from './screens/MailScreen';
-import { Senders } from './screens/Senders';
 import { Settings } from './screens/Settings';
-import { SignIn } from './screens/SignIn';
 import { closeComposer, composerStore, newDraft, openComposer } from './state/composer';
 import { useHotkeys } from './state/hotkeys';
 import { openPalette, paletteStore } from './state/palette';
@@ -29,17 +25,31 @@ export function App() {
   const { signedIn } = sessionStore.use();
   return (
     <div className="app">
-      <StateSwitcher />
-      {signedIn ? <SignedIn /> : <SignIn onSignedIn={startSession} />}
+      <backend.Tools />
+      {signedIn ? <SignedIn /> : <backend.SignInScreen onSignedIn={startSession} />}
       <Toasts />
     </div>
   );
 }
 
+/** The tokens in this browser are cleared at once, whether or not the server can be reached. */
+function signOut(): void {
+  closeComposer();
+  void mail.signOut();
+  endSession();
+  navigate({ name: 'mailbox', mailboxId: 'inbox', threadId: null });
+}
+
 function SignedIn() {
   const accounts = useResource('accounts', () => mail.getAccounts());
   if (accounts.status === 'loading') return <main className="boot"><Loading label="Opening your mail" rows={3} /></main>;
-  if (accounts.status === 'error') return <main className="boot"><ErrorState what="your accounts" error={accounts.error} onRetry={accounts.reload} /></main>;
+  if (accounts.status === 'error') {
+    return (
+      <main className="boot">
+        <ErrorState what="your accounts" error={accounts.error} onRetry={accounts.reload} other={<Button variant="quiet" onClick={signOut}>Sign out</Button>} />
+      </main>
+    );
+  }
   return <Shell accounts={accounts.data} />;
 }
 
@@ -47,11 +57,11 @@ function Banners({ account }: { account: Account }) {
   const online = useOnline();
   const [unlocking, setUnlocking] = useState(false);
   const quota = useResource(`quota/${account.id}`, () => mail.getQuota(account.id));
-  const encryption = useResource(`encryption/${account.id}`, () => mail.getEncryption(account.id));
+  const encryption = useResource(`encryption/${account.id}`, async () => (mail.readOnly ? null : mail.getEncryption(account.id)));
   return (
     <div className="banners">
       <div role="status">
-        {!online && <p className="banner">You’re offline. You can read mail you’ve already opened.</p>}
+        {!online && <p className="banner">{mail.isSample ? 'You’re offline.' : 'Can’t reach the mail server.'} You can read mail you’ve already opened.</p>}
         {quota.data && quota.data.used / quota.data.hardLimit > 0.9 && (
           <p className="banner">Storage is nearly full. When it runs out, new mail can’t be delivered.</p>
         )}
@@ -59,7 +69,7 @@ function Banners({ account }: { account: Account }) {
       {encryption.data?.status === 'locked' && (
         <div className="banner">Your encrypted mail is locked.<button type="button" className="text-button" onClick={() => setUnlocking(true)}>Unlock</button></div>
       )}
-      {unlocking && <UnlockDialog accountId={account.id} onClose={() => setUnlocking(false)} />}
+      {unlocking && backend.parts && <backend.parts.UnlockDialog accountId={account.id} onClose={() => setUnlocking(false)} />}
     </div>
   );
 }
@@ -76,7 +86,8 @@ function Shell({ accounts }: { accounts: Account[] }) {
   const { sidebarWidth } = prefsStore.use();
   const write = () => openComposer(newDraft(account));
 
-  useHotkeys({ c: write, z: runLatestUndo, '/': openPalette, '?': () => setHelp(true) });
+  const edit: Record<string, () => void> = mail.readOnly ? {} : { c: write, z: runLatestUndo };
+  useHotkeys({ ...edit, '/': openPalette, '?': () => setHelp(true) });
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -88,12 +99,6 @@ function Shell({ accounts }: { accounts: Account[] }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const signOut = () => {
-    closeComposer();
-    void mail.signOut();
-    endSession();
-    navigate({ name: 'mailbox', mailboxId: 'inbox', threadId: null });
-  };
   const sidebar = { account, accounts, mailboxes: mailboxes.data ?? [], route, onSignOut: signOut };
   const openMenu = () => setMenu(true);
   const reading = (route.name === 'mailbox' || route.name === 'search') && route.threadId !== null;
@@ -105,15 +110,20 @@ function Shell({ accounts }: { accounts: Account[] }) {
       <main className="main">
         <Banners key={account.id} account={account} />
         {(route.name === 'mailbox' || route.name === 'search') && <MailScreen account={account} mailboxes={mailboxes.data ?? []} route={route} onOpenMenu={openMenu} />}
-        {route.name === 'senders' && <Senders account={account} tab={route.tab} onOpenMenu={openMenu} />}
-        {route.name === 'aliases' && <Aliases key={account.id} account={account} onOpenMenu={openMenu} />}
+        {mail.readOnly && (route.name === 'senders' || route.name === 'aliases') && (
+          <Page title={route.name === 'aliases' ? 'Aliases' : 'Newsletter senders'} onOpenMenu={openMenu}>
+            <EmptyState title="Not available yet">This version only reads mail.</EmptyState>
+          </Page>
+        )}
+        {backend.parts && route.name === 'senders' && <backend.parts.Senders account={account} tab={route.tab} onOpenMenu={openMenu} />}
+        {backend.parts && route.name === 'aliases' && <backend.parts.Aliases key={account.id} account={account} onOpenMenu={openMenu} />}
         {route.name === 'settings' && <Settings accounts={accounts} account={account} section={route.section} onOpenMenu={openMenu} />}
       </main>
-      {!composer && <button type="button" className="fab" aria-label="Compose" onClick={write}><SquarePen size={20} aria-hidden="true" /></button>}
+      {!composer && !mail.readOnly && <button type="button" className="fab" aria-label="Compose" onClick={write}><SquarePen size={20} aria-hidden="true" /></button>}
       {menu && <Drawer {...sidebar} onClose={() => setMenu(false)} />}
       {palette && <Palette mailboxes={mailboxes.data ?? []} onCompose={write} onShortcuts={() => setHelp(true)} onSignOut={signOut} />}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
-      <Composer accounts={accounts} />
+      {backend.parts && <backend.parts.Composer accounts={accounts} />}
     </div>
   );
 }

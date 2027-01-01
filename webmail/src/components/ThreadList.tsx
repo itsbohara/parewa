@@ -1,6 +1,6 @@
 import { Archive, Lock, Paperclip, Star, Trash } from 'lucide-react';
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { Id, ThreadSummary } from '../mail';
+import { mail, type Id, type ThreadSummary } from '../mail';
 import { count, displayName, longDate, peopleList, shortDate } from '../state/format';
 import { PHONE, useMedia } from '../state/media';
 import { prefsStore } from '../state/prefs';
@@ -38,10 +38,14 @@ const Row = memo(function Row({ thread, index, total, top, height, link, selecte
       className="row" style={{ transform: `translateY(${top}px)`, height }} aria-setsize={total} aria-posinset={index + 1}
       data-unread={thread.unread || undefined} data-open={open || undefined} data-selected={selected || undefined} data-selecting={selecting || undefined}
     >
-      <label className="row-select">
-        <input type="checkbox" checked={selected} tabIndex={tabIndex} aria-label={`Select: ${subject}`} onChange={(event) => actions.toggleSelect(thread.id, (event.nativeEvent as MouseEvent).shiftKey)} />
-        <Avatar address={showRecipients || thread.draftId ? thread.to[0] : thread.from[0]} />
-      </label>
+      {mail.readOnly ? (
+        <span className="row-select"><Avatar address={showRecipients ? thread.to[0] : thread.from[0]} /></span>
+      ) : (
+        <label className="row-select">
+          <input type="checkbox" checked={selected} tabIndex={tabIndex} aria-label={`Select: ${subject}`} onChange={(event) => actions.toggleSelect(thread.id, (event.nativeEvent as MouseEvent).shiftKey)} />
+          <Avatar address={showRecipients || thread.draftId ? thread.to[0] : thread.from[0]} />
+        </label>
+      )}
       <a
         className="row-link" href={link} data-thread={thread.id} tabIndex={tabIndex} aria-current={open || undefined}
         onClick={(event) => {
@@ -71,7 +75,7 @@ const Row = memo(function Row({ thread, index, total, top, height, link, selecte
         </span>
         <time className="row-date" dateTime={thread.receivedAt} title={longDate(thread.receivedAt)}>{shortDate(thread.receivedAt)}</time>
       </a>
-      <div className="row-actions">
+      {!mail.readOnly && <div className="row-actions">
         <IconButton label={thread.flagged ? 'Remove star' : 'Add star'} aria-pressed={thread.flagged} icon={Star} filled={thread.flagged} tabIndex={tabIndex} onClick={() => actions.star(thread)} />
         {!thread.draftId && (
           <>
@@ -79,7 +83,7 @@ const Row = memo(function Row({ thread, index, total, top, height, link, selecte
             <IconButton label="Delete" icon={Trash} tabIndex={-1} onClick={() => actions.remove(thread.id)} />
           </>
         )}
-      </div>
+      </div>}
     </li>
   );
 });

@@ -1,8 +1,8 @@
+import { backend } from '#backend';
 import { Archive, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, FolderInput, Mail, OctagonAlert, Star, Trash, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Attachments } from '../components/Attachments';
 import { hasRemoteImages, MessageBody } from '../components/MessageBody';
-import { UnlockDialog } from '../components/Unlock';
 import { Avatar, Button, ErrorState, IconButton, Loading, Menu, Notice } from '../components/ui';
 import { mail, type Account, type Email, type Id, type Mailbox, type SenderChecks, type Thread } from '../mail';
 import { openComposer, openDraft, replyDraft } from '../state/composer';
@@ -54,7 +54,7 @@ function Message({ account, email, startOpen, onJunk, onNotJunk, onUnlock }: Mes
   const showImages = !email.warning && (imagesShown || trusted);
   const isLocked = email.encrypted && email.textBody === null && email.htmlBody === null;
 
-  if (email.keywords.$draft) {
+  if (email.keywords.$draft && !mail.readOnly) {
     return (
       <article className="message message-draft">
         <p><strong>Draft</strong><span>{email.preview || 'Nothing written yet'}</span></p>
@@ -70,6 +70,7 @@ function Message({ account, email, startOpen, onJunk, onNotJunk, onUnlock }: Mes
         <div className="message-who">
           <h2>
             <button type="button" className="message-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{displayName(sender)}</button>
+            {email.keywords.$draft && <span className="message-address">Draft</span>}
             {open && sender?.name && <span className="message-address">{sender.email}</span>}
           </h2>
           {open ? (
@@ -123,7 +124,9 @@ function Message({ account, email, startOpen, onJunk, onNotJunk, onUnlock }: Mes
             </div>
           ) : (
             <>
+              {email.htmlOnly && <p className="hint">This message was sent as HTML only. Here is its text; formatting and images are not shown yet.</p>}
               <MessageBody email={email} showImages={showImages} />
+              {email.truncated && <p className="hint">This message is too long to show in full.</p>}
               <Attachments accountId={account.id} attachments={email.attachments} />
             </>
           )}
@@ -181,7 +184,7 @@ function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, o
   // Runs once per opened conversation, so "mark as unread" is not undone straight away.
   const onOpen = useEffectEvent(() => {
     heading.current?.focus({ preventScroll: true });
-    if (thread.emails.some((email) => !email.keywords.$seen)) {
+    if (!mail.readOnly && thread.emails.some((email) => !email.keywords.$seen)) {
       // Offline it simply stays unread; nothing for the reader to act on.
       mail.setKeyword(account.id, [threadId], '$seen', true).catch(() => {});
     }
@@ -191,7 +194,7 @@ function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, o
   const reply = (kind: 'reply' | 'replyAll' | 'forward') => {
     if (last && !thread.locked) openComposer(replyDraft(account, last, kind));
   };
-  useHotkeys({ r: () => reply('reply'), a: () => reply('replyAll'), f: () => reply('forward') });
+  useHotkeys(mail.readOnly ? {} : { r: () => reply('reply'), a: () => reply('replyAll'), f: () => reply('forward') });
 
   const folders = mailboxes.filter((mailbox) => !thread.mailboxIds[mailbox.id] && mailbox.role !== 'drafts' && mailbox.role !== 'sent');
   const facts = [
@@ -208,6 +211,7 @@ function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, o
         <IconButton className="step" label="Previous conversation" shortcut="K" icon={ArrowUp} disabled={!onPrevious} onClick={() => onPrevious?.()} />
         <IconButton className="step" label="Next conversation" shortcut="J" icon={ArrowDown} disabled={!onNext} onClick={() => onNext?.()} />
         <span className="gap" />
+        {!mail.readOnly && <>
         {inTrash || inJunk ? (
           <Button onClick={() => actions.move(ids, 'inbox')}>{inJunk ? 'Not junk' : 'Move to Inbox'}</Button>
         ) : (
@@ -218,6 +222,7 @@ function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, o
         <IconButton label={inTrash ? 'Delete forever' : 'Delete'} shortcut="#" icon={Trash} onClick={() => actions.remove(ids)} />
         <IconButton label="Mark as unread" shortcut="U" icon={Mail} onClick={() => actions.markUnread(ids)} />
         <IconButton label={flagged ? 'Remove star' : 'Add star'} shortcut="S" icon={Star} filled={flagged} aria-pressed={flagged} onClick={() => actions.star(ids, !flagged)} />
+        </>}
       </div>
       <div className="thread">
         <header className="thread-header">
@@ -237,7 +242,7 @@ function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, o
             onJunk={() => actions.move(ids, 'junk')} onNotJunk={inJunk ? () => actions.move(ids, 'inbox') : null} onUnlock={() => setUnlocking(true)}
           />
         ))}
-        {last && !thread.locked && !last.warning && (
+        {!mail.readOnly && last && !thread.locked && !last.warning && (
           <div className="reply-bar">
             <Button variant="primary" onClick={() => reply('reply')}>Reply</Button>
             {last.to.length + last.cc.length > 1 && <Button onClick={() => reply('replyAll')}>Reply all</Button>}
@@ -245,7 +250,7 @@ function OpenThread({ account, threadId, thread, mailboxes, actions, inSearch, o
           </div>
         )}
       </div>
-      {unlocking && <UnlockDialog accountId={account.id} onClose={() => setUnlocking(false)} />}
+      {unlocking && backend.parts && <backend.parts.UnlockDialog accountId={account.id} onClose={() => setUnlocking(false)} />}
     </section>
   );
 }
