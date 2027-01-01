@@ -1,5 +1,6 @@
 import '@fontsource-variable/hanken-grotesk';
 import '@fontsource-variable/anek-devanagari';
+import './styles/tokens.css';
 import './styles/base.css';
 import './styles/app.css';
 import { StrictMode } from 'react';

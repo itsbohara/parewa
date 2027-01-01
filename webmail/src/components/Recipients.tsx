@@ -60,7 +60,7 @@ export function Recipients({ label, accountId, value, onChange, focusFirst }: Pr
             <span key={address.email} className="chip" data-invalid={!valid || undefined} title={address.email}>
               <span>{displayName(address)}</span>
               {!valid && <span className="visually-hidden">, not a valid address</span>}
-              <button type="button" aria-label={`Remove ${address.email}`} onClick={() => { onChange(value.filter((other) => other !== address)); input.current?.focus(); }}><X size={13} aria-hidden="true" /></button>
+              <button type="button" aria-label={`Remove ${address.email}`} onClick={() => { onChange(value.filter((other) => other !== address)); input.current?.focus(); }}><X size={12} aria-hidden="true" /></button>
             </span>
           );
         })}

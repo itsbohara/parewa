@@ -7,7 +7,7 @@ const isRemote = (src: string) => /^https?:/i.test(src);
 export const hasRemoteImages = (html: string | null) => html !== null && /<img[^>]+src="https?:/i.test(html);
 
 const placeholder = `data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200"><rect width="560" height="200" fill="#eef1f4"/><path d="M262 116l12-15 9 10 7-7 10 12z" fill="#9aa8b3"/><rect x="255" y="80" width="50" height="42" rx="5" fill="none" stroke="#9aa8b3" stroke-width="2.5"/></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200"><rect width="560" height="200" fill="#f0f0f0"/><path d="M262 116l12-15 9 10 7-7 10 12z" fill="#a3a3a3"/><rect x="255" y="80" width="50" height="42" rx="5" fill="none" stroke="#a3a3a3" stroke-width="2.5"/></svg>',
 )}`;
 
 /**
@@ -95,7 +95,7 @@ function TextBody({ text }: { text: string }) {
       <p dir="auto">{withLinks(own)}</p>
       {quoted && (
         <details className="quoted">
-          <summary>Earlier text</summary>
+          <summary>Show earlier text</summary>
           <p dir="auto">{withLinks(quoted.replace(/^> ?/gm, ''))}</p>
         </details>
       )}

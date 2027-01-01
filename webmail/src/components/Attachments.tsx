@@ -16,9 +16,9 @@ function iconFor(attachment: Attachment): LucideIcon {
 }
 
 export const FileIcon = ({ attachment, size }: { attachment: Attachment; size: number }) =>
-  createElement(iconFor(attachment), { size, strokeWidth: 1.7, 'aria-hidden': true });
+  createElement(iconFor(attachment), { size, 'aria-hidden': true });
 
-function AttachmentCard({ accountId, attachment }: { accountId: Id; attachment: Attachment }) {
+function AttachmentItem({ accountId, attachment }: { accountId: Id; attachment: Attachment }) {
   const [state, setState] = useState<{ status: 'idle' | 'busy' } | { status: 'failed'; reason: string }>({ status: 'idle' });
   const [asking, setAsking] = useState(false);
   const risky = isRiskyFile(attachment);
@@ -42,14 +42,14 @@ function AttachmentCard({ accountId, attachment }: { accountId: Id; attachment: 
         aria-label={`${failed ? 'Retry download' : 'Download'} ${attachment.name}, ${fileSize(attachment.size)}`}
         onClick={() => { if (state.status !== 'busy') { if (risky) setAsking(true); else void download(); } }}
       >
-        <FileIcon attachment={attachment} size={20} />
+        <FileIcon attachment={attachment} size={16} />
         <span className="attachment-text">
           <span className="attachment-name" title={attachment.name}>{attachment.name}</span>
           <span className="attachment-meta" role={failed ? 'alert' : undefined}>
             {failed ? `${state.reason} Try again` : state.status === 'busy' ? 'Downloading' : risky ? 'Can run code on your device' : fileSize(attachment.size)}
           </span>
         </span>
-        {failed ? <RotateCw size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
+        {failed ? <RotateCw size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
       </button>
       {asking && (
         <ConfirmDialog title="Download this file?" action="Download anyway" onConfirm={() => void download()} onClose={() => setAsking(false)}>
@@ -64,7 +64,7 @@ export function Attachments({ accountId, attachments }: { accountId: Id; attachm
   if (attachments.length === 0) return null;
   return (
     <section className="attachments" aria-label={count(attachments.length, 'attachment')}>
-      <ul>{attachments.map((attachment) => <AttachmentCard key={attachment.blobId} accountId={accountId} attachment={attachment} />)}</ul>
+      <ul>{attachments.map((attachment) => <AttachmentItem key={attachment.blobId} accountId={accountId} attachment={attachment} />)}</ul>
     </section>
   );
 }

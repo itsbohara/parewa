@@ -34,12 +34,12 @@ export function SignIn({ onSignedIn }: { onSignedIn: (accounts: Account[]) => vo
   return (
     <main className="sign-in">
       <div className="sign-in-main">
-        <div className="brand"><Mark size={34} /><span>Parewa Mail</span></div>
+        <Mark size={32} />
         <form noValidate aria-label="Sign in" onSubmit={(event) => { event.preventDefault(); void submit(event.currentTarget); }}>
-          <h1>Sign in to your mail</h1>
+          <h1>Sign in to Parewa Mail</h1>
           <div className="field">
             <label htmlFor="email">Email address</label>
-            <input id="email" name="email" type="email" autoComplete="username" defaultValue="maya@tamang.example" aria-invalid={error !== null} aria-describedby={error ? 'sign-in-error' : undefined} />
+            <input id="email" name="email" type="email" autoComplete="username" defaultValue="mahesh@example.com" aria-invalid={error !== null} aria-describedby={error ? 'sign-in-error' : undefined} />
           </div>
           <div className="field">
             <label htmlFor="password">Password</label>
@@ -53,10 +53,6 @@ export function SignIn({ onSignedIn }: { onSignedIn: (accounts: Account[]) => vo
           <button type="button" className="text-button" aria-expanded={help} onClick={() => setHelp(!help)}>Forgot your password?</button>
           {help && <p className="hint">Ask the person who runs your mail server to set a new one. There is no automatic reset.</p>}
         </form>
-      </div>
-      <div className="sign-in-art" aria-hidden="true">
-        <Mark className="flock flock-1" /><Mark className="flock flock-2" /><Mark className="flock flock-3" />
-        <p>Your domains,<br />your server,<br />your mail.</p>
       </div>
     </main>
   );

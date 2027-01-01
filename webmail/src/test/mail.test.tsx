@@ -39,6 +39,19 @@ describe('reading and writing', () => {
     expect(within(again).getByText('sam@okafor.example')).toBeTruthy();
   });
 
+  it('searches and runs commands from the palette', async () => {
+    openAt('#/mail/inbox');
+    await screen.findByText('Second round of the label sketches');
+    await user.keyboard('/');
+    await user.type(screen.getByRole('combobox', { name: 'Search mail or type a command' }), 'mountain{Enter}');
+    expect(await screen.findByText('1 result')).toBeTruthy();
+    expect(screen.queryByText('The bicycle is fixed')).toBeNull();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox', { name: 'Search mail or type a command' }), 'compose{ArrowDown}{Enter}');
+    const composer = await screen.findByRole('dialog', { name: 'New message' });
+    expect(within(composer).getByLabelText<HTMLSelectElement>('From').selectedOptions[0]?.textContent).toBe('Mahesh (mahesh@example.com)');
+  });
+
   it('archives selected conversations and undoes it', async () => {
     openAt('#/mail/inbox');
     await user.click(await screen.findByRole('checkbox', { name: 'Select: Second round of the label sketches' }));
