@@ -1,4 +1,4 @@
-import { AtSign, Copy, Plus, Search, Trash2 } from 'lucide-react';
+import { Copy, Search, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { Page } from '../components/Page';
 import { Button, ConfirmDialog, Dialog, EmptyState, ErrorState, IconButton, Loading, Switch } from '../components/ui';
@@ -50,14 +50,13 @@ function AliasRow({ account, alias, onDelete }: { account: Account; alias: Alias
   return (
     <li className="alias" data-off={!alias.enabled || undefined}>
       <div className="alias-main">
-        <h2>{alias.label}</h2>
         <p className="alias-address"><span>{alias.email}</span><IconButton label={`Copy ${alias.email}`} icon={Copy} onClick={() => void copy(alias.email)} /></p>
-        <p className="hint">{alias.lastMessageAt ? `${count(alias.received, 'message')} received, latest ${shortDate(alias.lastMessageAt)}` : 'No mail yet'}. Created {shortDate(alias.createdAt)}.</p>
+        <p className="hint"><strong>{alias.label}</strong>. {alias.lastMessageAt ? `${count(alias.received, 'message')} received, latest ${shortDate(alias.lastMessageAt)}` : 'No mail yet'}. Created {shortDate(alias.createdAt)}.</p>
       </div>
       <div className="alias-actions">
         <Switch label={alias.enabled ? 'Receiving' : 'Off'} checked={alias.enabled} onChange={(on) => void attempt('change this alias', () => mail.setAliasEnabled(account.id, alias.id, on))} />
-        <a className="icon-button" href={href({ name: 'search', query: `to:${alias.email}`, threadId: null })} aria-label={`Find mail sent to ${alias.email}`} title="Find its mail"><Search size={18} aria-hidden="true" /></a>
-        <IconButton label={`Delete ${alias.email}`} icon={Trash2} onClick={onDelete} />
+        <a className="icon-button" href={href({ name: 'search', query: `to:${alias.email}`, threadId: null })} aria-label={`Find mail sent to ${alias.email}`} title="Find its mail"><Search size={16} aria-hidden="true" /></a>
+        <IconButton label={`Delete ${alias.email}`} icon={Trash} onClick={onDelete} />
       </div>
     </li>
   );
@@ -71,15 +70,15 @@ export function Aliases({ account, onOpenMenu }: { account: Account; onOpenMenu:
   const limit = list.data?.limit ?? 0;
   const full = list.status === 'ready' && aliases.length >= limit;
   return (
-    <Page title="Aliases" onOpenMenu={onOpenMenu} action={<Button variant="primary" icon={Plus} disabled={list.status !== 'ready' || full} onClick={() => setCreating(true)}>New alias</Button>}>
-      <p className="page-intro">Give a different address to each shop or website. If one starts getting unwanted mail, turn it off. Aliases only receive: when you reply, the other person sees {account.email}.</p>
+    <Page title="Aliases" onOpenMenu={onOpenMenu} action={<Button variant="primary" disabled={list.status !== 'ready' || full} onClick={() => setCreating(true)}>New alias</Button>}>
+      <p className="page-intro">An alias delivers to {account.email} and can be turned off at any time. Aliases only receive: when you reply, the other person sees {account.email}.</p>
       {list.status === 'loading' && <Loading label="Loading aliases" rows={6} />}
       {list.status === 'error' && <ErrorState what="your aliases" error={list.error} onRetry={list.reload} />}
       {list.status === 'ready' && (
         <>
-          <p className="alias-count">{aliases.length} of {limit} used{full && '. Delete one to make room, or ask your admin to raise the limit.'}</p>
-          {aliases.length === 0 && <EmptyState icon={AtSign} title="No aliases yet" action={<Button icon={Plus} onClick={() => setCreating(true)}>Create one</Button>}>Create one the next time a website asks for your address.</EmptyState>}
-          <ul className="card-list">{aliases.map((alias) => <AliasRow key={alias.id} account={account} alias={alias} onDelete={() => setDeleting(alias)} />)}</ul>
+          <p className="hint lines-head">{aliases.length} of {limit} used{full && '. Delete one to make room, or ask your admin to raise the limit.'}</p>
+          {aliases.length === 0 && <EmptyState title="No aliases yet" action={<Button onClick={() => setCreating(true)}>Create one</Button>}>Create one the next time a website asks for your address.</EmptyState>}
+          <ul className="lines">{aliases.map((alias) => <AliasRow key={alias.id} account={account} alias={alias} onDelete={() => setDeleting(alias)} />)}</ul>
         </>
       )}
       {creating && <CreateDialog account={account} onClose={() => setCreating(false)} />}

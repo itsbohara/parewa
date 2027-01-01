@@ -1,9 +1,9 @@
 import { Dialog } from './ui';
 
 const groups: { title: string; keys: [string, string][] }[] = [
-  { title: 'Move around', keys: [['J', 'Next conversation'], ['K', 'Previous conversation'], ['Enter', 'Open'], ['Esc', 'Back to the list'], ['/', 'Search'], ['?', 'Show this list']] },
+  { title: 'Move around', keys: [['J', 'Next conversation'], ['K', 'Previous conversation'], ['Enter', 'Open'], ['Esc', 'Back to the list'], ['/', 'Search and commands'], ['?', 'Show this list']] },
   { title: 'Act on mail', keys: [['X', 'Select'], ['E', 'Archive'], ['#', 'Delete'], ['!', 'Move to Junk'], ['S', 'Star'], ['U', 'Mark read or unread'], ['Z', 'Undo the last action']] },
-  { title: 'Write', keys: [['C', 'New message'], ['R', 'Reply'], ['A', 'Reply all'], ['F', 'Forward'], ['Ctrl Enter', 'Send']] },
+  { title: 'Write', keys: [['C', 'Compose'], ['R', 'Reply'], ['A', 'Reply all'], ['F', 'Forward'], ['Ctrl Enter', 'Send']] },
 ];
 
 export function ShortcutTable() {
@@ -19,4 +19,4 @@ export function ShortcutTable() {
   );
 }
 
-export const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => <Dialog title="Keyboard shortcuts" onClose={onClose}><ShortcutTable /></Dialog>;
+export const ShortcutsDialog = ({ onClose }: { onClose: () => void }) => <Dialog title="Keyboard shortcuts" className="dialog-wide" onClose={onClose}><ShortcutTable /></Dialog>;

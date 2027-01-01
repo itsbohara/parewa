@@ -1,7 +1,8 @@
-import { Archive, Lock, Paperclip, ShieldAlert, Star, Trash2 } from 'lucide-react';
+import { Archive, Lock, Paperclip, Star, Trash } from 'lucide-react';
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Id, ThreadSummary } from '../mail';
 import { count, displayName, longDate, peopleList, shortDate } from '../state/format';
+import { PHONE, useMedia } from '../state/media';
 import { prefsStore } from '../state/prefs';
 import { Avatar, IconButton } from './ui';
 
@@ -49,31 +50,35 @@ const Row = memo(function Row({ thread, index, total, top, height, link, selecte
           actions.open(thread);
         }}
       >
-        <span className="row-top">
+        <span className="row-who">
           {thread.unread && <span className="visually-hidden">Unread. </span>}
-          <span className="row-who">{who}</span>
+          <span className="row-name">{who}</span>
           {thread.messageCount > 1 && <span className="row-count" aria-label={count(thread.messageCount, 'message')}>{thread.messageCount}</span>}
-          <time className="row-date" dateTime={thread.receivedAt} title={longDate(thread.receivedAt)}>{shortDate(thread.receivedAt)}</time>
         </span>
-        <span className="row-subject">
-          {thread.sendError && <span className="tag tag-danger">Not sent</span>}
-          {thread.warning === 'phishing' && <span className="tag tag-danger"><ShieldAlert size={13} aria-hidden="true" />Suspicious</span>}
-          <span className="row-subject-text">{subject}</span>
+        <span className="row-dot" aria-hidden="true" />
+        <span className="row-text">
+          <span className="row-subject">
+            {thread.sendError && <span className="flag">Not sent</span>}
+            {thread.warning === 'phishing' && <span className="flag">Suspicious</span>}
+            <span>{subject}</span>
+          </span>
+          <span className="row-preview">{thread.preview ?? 'Encrypted'}</span>
+        </span>
+        <span className="row-marks">
+          {thread.encrypted && <Lock size={14} role="img" aria-label="Stored encrypted" />}
           {thread.hasAttachment && <Paperclip size={14} role="img" aria-label="Has attachment" />}
+          {thread.flagged && <Star size={14} fill="currentColor" role="img" aria-label="Starred" />}
         </span>
-        <span className="row-preview">
-          {thread.encrypted && <Lock size={13} role="img" aria-label="Stored encrypted" />}
-          <span>{thread.preview ?? 'Encrypted message'}</span>
-        </span>
+        <time className="row-date" dateTime={thread.receivedAt} title={longDate(thread.receivedAt)}>{shortDate(thread.receivedAt)}</time>
       </a>
       <div className="row-actions">
+        <IconButton label={thread.flagged ? 'Remove star' : 'Add star'} aria-pressed={thread.flagged} icon={Star} filled={thread.flagged} tabIndex={tabIndex} onClick={() => actions.star(thread)} />
         {!thread.draftId && (
-          <span className="row-hover">
+          <>
             <IconButton label="Archive" icon={Archive} tabIndex={-1} onClick={() => actions.archive(thread.id)} />
-            <IconButton label="Delete" icon={Trash2} tabIndex={-1} onClick={() => actions.remove(thread.id)} />
-          </span>
+            <IconButton label="Delete" icon={Trash} tabIndex={-1} onClick={() => actions.remove(thread.id)} />
+          </>
         )}
-        <IconButton className="star" label={thread.flagged ? 'Remove star' : 'Add star'} aria-pressed={thread.flagged} icon={Star} filled={thread.flagged} tabIndex={tabIndex} onClick={() => actions.star(thread)} />
       </div>
     </li>
   );
@@ -95,14 +100,17 @@ interface ThreadListProps {
 
 const OVERSCAN = 6;
 /** Row height in rem, so rows grow with the reader's text size. */
-const ROW = { comfortable: 5.5, compact: 4.125 };
+const ROW = { comfortable: 3, compact: 2.25 };
+/** On a phone the sender, subject and preview are stacked. */
+const PHONE_ROW = { comfortable: 4.75, compact: 3.5 };
 
 /** Renders only the rows near the viewport, so thousands of conversations stay smooth. */
 export function ThreadList({ label, threads, total, openId, cursorId, selected, linkFor, showRecipients, actions, onMove, onNeed }: ThreadListProps) {
   const { density } = prefsStore.use();
+  const phone = useMedia(PHONE);
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ first: 0, visible: 14, rem: 16 });
-  const height = Math.round(ROW[density] * view.rem);
+  const height = Math.round((phone ? PHONE_ROW : ROW)[density] * view.rem);
   const start = Math.max(0, view.first - OVERSCAN);
   const end = Math.min(total, view.first + view.visible + OVERSCAN);
   const cursor = Math.max(0, threads.findIndex((thread) => thread.id === (cursorId ?? openId)));
@@ -170,11 +178,8 @@ function RowSkeleton() {
   return (
     <>
       <span className="skeleton skeleton-avatar" />
-      <span className="skeleton-lines">
-        <span className="skeleton" style={{ width: '45%' }} />
-        <span className="skeleton" style={{ width: '80%' }} />
-        <span className="skeleton" style={{ width: '65%' }} />
-      </span>
+      <span className="skeleton skeleton-who" />
+      <span className="skeleton skeleton-text" />
     </>
   );
 }
@@ -183,7 +188,7 @@ export function ThreadListSkeleton() {
   return (
     <div className="list-scroll" role="status">
       <span className="visually-hidden">Loading conversations</span>
-      {Array.from({ length: 8 }, (_, index) => <div key={index} className="row-static" aria-hidden="true"><RowSkeleton /></div>)}
+      {Array.from({ length: 12 }, (_, index) => <div key={index} className="row-static" aria-hidden="true"><RowSkeleton /></div>)}
     </div>
   );
 }

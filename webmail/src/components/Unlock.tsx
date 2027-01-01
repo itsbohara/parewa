@@ -1,4 +1,3 @@
-import { KeyRound, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { mail, type Id } from '../mail';
 import { toMailError } from '../state/resource';
@@ -43,7 +42,7 @@ export function UnlockDialog({ accountId, onClose, start = 'passphrase' }: { acc
           </>
         }
       >
-        <Notice tone="danger" icon={TriangleAlert} title="Mail already encrypted will stay unreadable">
+        <Notice tone="danger" title="Mail already encrypted will stay unreadable">
           <p>There is no reset. Your admin can’t restore the text or attachments, and neither can a server backup.</p>
         </Notice>
         <ul className="plain-list">
@@ -76,7 +75,7 @@ export function UnlockDialog({ accountId, onClose, start = 'passphrase' }: { acc
           <input id="secret" name="secret" type={recovery ? 'text' : 'password'} autoComplete="off" spellCheck={false} aria-invalid={error !== null} aria-describedby={error ? 'secret-error' : 'secret-hint'} />
           {error ? <p id="secret-error" role="alert" className="field-error">{error}</p> : <p id="secret-hint" className="hint">In this prototype, any text works.</p>}
         </div>
-        <Button variant="primary" type="submit" icon={KeyRound} disabled={busy} className="wide">{busy ? 'Unlocking' : 'Unlock'}</Button>
+        <Button variant="primary" type="submit" disabled={busy} className="wide">{busy ? 'Unlocking' : 'Unlock'}</Button>
       </form>
       <div className="dialog-links">
         <button type="button" className="text-button" onClick={() => change(recovery ? 'passphrase' : 'recovery')}>{recovery ? 'Use my passphrase' : 'Use my recovery key'}</button>

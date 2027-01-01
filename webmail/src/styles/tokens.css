@@ -1,0 +1,73 @@
+/*
+ * Design tokens. Every colour, size, radius and shadow in the app comes from here.
+ * Each colour is a light and a dark value side by side. The dark greys are chosen, not inverted:
+ * the sidebar is darker than the page, and anything raised or unread is lighter than it.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --bg-sidebar: light-dark(#f5f5f5, #191919);
+  --bg-page: light-dark(#fafafa, #1e1e1e);
+  --bg-raised: light-dark(#ffffff, #252525);
+  --bg-reader: light-dark(#ffffff, #1e1e1e);
+  --bg-field: light-dark(#ebebeb, #2b2b2b);
+  --bg-hover: light-dark(#f0f0f0, #282828);
+  --bg-selected: light-dark(#e4e4e4, #313131);
+  --bg-avatar: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.1));
+  --backdrop: light-dark(rgb(0 0 0 / 0.24), rgb(0 0 0 / 0.55));
+
+  /* Text. Every level passes 4.5:1 on the page, sidebar and raised surfaces. */
+  --text: light-dark(#111111, #f2f2f2);
+  /* Subjects of mail already read: between --text and --text-2 */
+  --text-read: light-dark(#3d3d3d, #d0d0d0);
+  --text-2: light-dark(#585858, #adadad);
+  --text-3: light-dark(#6c6c6c, #959595);
+
+  /* Lines. --line separates; --line-control marks inputs and checkboxes (3:1). */
+  --line: light-dark(#ebebeb, #2b2b2b);
+  --line-strong: light-dark(#d9d9d9, #3b3b3b);
+  --line-control: light-dark(#8a8a8a, #777777);
+
+  /* Main action: black on light, white on dark */
+  --action: light-dark(#111111, #f2f2f2);
+  --action-hover: light-dark(#333333, #d6d6d6);
+  --on-action: light-dark(#ffffff, #111111);
+
+  /* The one accent, the coral of a pigeon's feet: unread, links, focus */
+  --accent: light-dark(#c8452b, #f4785c);
+  --danger: light-dark(#b3261e, #ff8f85);
+  --danger-fill: light-dark(#b3261e, #c93a31);
+  --danger-hover: light-dark(#961d16, #b02f27);
+
+  /* Floating panels */
+  --shadow: 0 0 0 1px var(--line-strong), 0 8px 24px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.45));
+
+  /* Shape */
+  --radius: 6px;
+  --radius-panel: 10px;
+
+  /* Type */
+  --font: 'Hanken Grotesk Variable', 'Anek Devanagari Variable', system-ui, sans-serif;
+  --size-small: 0.75rem;
+  --size-meta: 0.8125rem;
+  --size-ui: 0.875rem;
+  --size-read: 0.9375rem;
+  --size-title: 1.125rem;
+  --weight: 400;
+  --weight-medium: 480;
+  --weight-strong: 560;
+
+  /* Layout */
+  --sidebar: 224px;
+  --bar: 48px;
+  --control: 30px;
+  --gutter: 16px;
+}
+
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+@media (pointer: coarse) {
+  :root { --control: 44px; }
+}

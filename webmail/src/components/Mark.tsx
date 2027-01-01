@@ -1,5 +1,5 @@
 /** The Parewa pigeon, drawn for this project. */
-export function Mark({ size = 28, className }: { size?: number; className?: string }) {
+export function Mark({ size = 24, className }: { size?: number; className?: string }) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <path

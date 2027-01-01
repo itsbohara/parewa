@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2, Minus, Paperclip, RotateCw, Send, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react';
+import { ChevronDown, Maximize2, Minimize2, Minus, Paperclip, RotateCw, Trash, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { FileIcon } from '../components/Attachments';
 import { Recipients } from '../components/Recipients';
@@ -162,10 +162,10 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
       </header>
       <form className="composer-form" hidden={minimized} noValidate onSubmit={(event) => { event.preventDefault(); void send(); }}>
         <div className="composer-notices" aria-live="polite">
-          {!online && <Notice tone="warning" icon={WifiOff}><p>You’re offline. Keep this window open; the draft saves when you’re back.</p></Notice>}
-          {draft.sendError && !problem && <Notice tone="danger" icon={TriangleAlert} title="This message was not sent"><p>{draft.sendError}</p></Notice>}
-          {problem && <Notice tone="danger" icon={TriangleAlert}><p>{problem}</p></Notice>}
-          {noSubject && <Notice tone="warning" icon={TriangleAlert} actions={<Button onClick={() => void send(true)}>Send without subject</Button>}><p>This message has no subject.</p></Notice>}
+          {!online && <Notice><p>You’re offline. Keep this window open; the draft saves when you’re back.</p></Notice>}
+          {draft.sendError && !problem && <Notice tone="danger" title="This message was not sent"><p>{draft.sendError}</p></Notice>}
+          {problem && <Notice tone="danger"><p>{problem}</p></Notice>}
+          {noSubject && <Notice actions={<Button onClick={() => void send(true)}>Send without subject</Button>}><p>This message has no subject.</p></Notice>}
         </div>
         <div className="composer-fields">
           <div className="composer-line">
@@ -180,10 +180,11 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
             >
               {from.map(({ identity }) => <option key={identity.id} value={identity.id}>{identity.name} ({identity.email})</option>)}
             </select>
+            <ChevronDown className="select-arrow" size={14} aria-hidden="true" />
           </div>
           <div className="composer-line">
             <Recipients label="To" accountId={draft.accountId} value={draft.to} onChange={(to) => change({ to })} focusFirst={state.draft.to.length === 0} />
-            {!showCopies && <button type="button" className="text-button" onClick={() => setShowCopies(true)}>Cc, Bcc</button>}
+            {!showCopies && <button type="button" className="text-button copies" onClick={() => setShowCopies(true)}>Cc, Bcc</button>}
           </div>
           {showCopies && (
             <>
@@ -192,8 +193,8 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
             </>
           )}
           <div className="composer-line">
-            <label htmlFor={`${id}-subject`}>Subject</label>
-            <input id={`${id}-subject`} type="text" value={draft.subject} autoComplete="off" onChange={(event) => change({ subject: event.target.value })} />
+            <label className="visually-hidden" htmlFor={`${id}-subject`}>Subject</label>
+            <input id={`${id}-subject`} type="text" placeholder="Subject" value={draft.subject} autoComplete="off" onChange={(event) => change({ subject: event.target.value })} />
           </div>
         </div>
         <textarea ref={text} className="composer-text" aria-label="Message" value={draft.text} dir="auto" onChange={(event) => change({ text: event.target.value })} />
@@ -219,11 +220,11 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
           </ul>
         )}
         <footer className="composer-footer">
-          <Button variant="primary" type="submit" icon={Send} disabled={sending} title="Ctrl+Enter">Send</Button>
+          <Button variant="primary" type="submit" disabled={sending} title="Ctrl+Enter">Send</Button>
           <IconButton label="Attach files" icon={Paperclip} onClick={() => files.current?.click()} />
           <input ref={files} type="file" multiple hidden aria-label="Attach files" onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} />
           <span className="hint composer-status" role="status">{status}</span>
-          <IconButton label="Discard draft" icon={Trash2} onClick={() => void discard()} />
+          <IconButton label="Discard draft" icon={Trash} onClick={() => void discard()} />
         </footer>
       </form>
     </section>
