@@ -82,10 +82,16 @@ function HtmlBody({ html, showImages, linksOff, title }: { html: string; showIma
   );
 }
 
+/** Converting a longer host name takes seconds: `new URL` is far from linear on one. */
+const MAX_CONVERTED = 4000;
+
 /** The address a browser would really go to, when it is not what the characters seem to say. */
 function realAddress(url: string): string {
   // eslint-disable-next-line no-control-regex
   if (!/[^\u0000-\u007f]/.test(url)) return url;
+  // Too long to convert: written out as codes instead, so no character can pass for another.
+  // eslint-disable-next-line no-control-regex
+  if (url.length > MAX_CONVERTED) return url.replace(/[^\u0000-\u007f]/gu, (char) => (/\p{Surrogate}/u.test(char) ? '%EF%BF%BD' : encodeURIComponent(char)));
   try {
     return new URL(url).href;
   } catch {

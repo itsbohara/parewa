@@ -1,60 +1,27 @@
 /**
  * The JMAP client against a real Stalwart, started and seeded by `test-server/`.
  * Needs STALWART and STALWART_CLI. The tests run in order and share one server.
+ * This file reads; `write.test.ts` changes and sends.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { arrive, stateOf } from '../../../test-server/seed.mjs';
 import { startStalwart } from '../../../test-server/stalwart.mjs';
-import { createJmapMail } from '../../mail/jmap/client';
-import { createOAuth } from '../../mail/jmap/oauth';
+import { session } from './session';
 
 const BULK = 620;
-const REDIRECT = 'http://127.0.0.1:5173/';
+
 
 let server: Awaited<ReturnType<typeof startStalwart>>;
 let before: Awaited<ReturnType<typeof stateOf>>;
 
-/** The app reaches the server through its own origin; here that is the server itself. */
-const request: typeof fetch = (input, init) => fetch(new URL(String(input), server.url), init);
-
-const post = async (body: unknown) =>
-  (await (await request('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json()) as { type: string; token?: string; url?: string; redirect?: string; location?: string };
-
-/** What the person does on Stalwart's sign-in page: password, then Allow or Deny. */
-async function onSignInPage(url: string, email: string, password: string, allow = true): Promise<string | null> {
-  const query = new URL(url).search.slice(1);
-  let answer = await post({ type: 'authCode', accountName: email, accountSecret: password, query });
-  if (answer.type === 'consentRequired') answer = await post({ type: 'authConsent', token: answer.token, query, consent: allow });
-  const back = Object.values(answer).find((value) => typeof value === 'string' && value.startsWith(REDIRECT));
-  return back ? new URL(back).search : null;
-}
-
-function client() {
-  let sentTo = '';
-  const saved: { data: Blob; name: string }[] = [];
-  const auth = createOAuth({ clientId: 'parewa-webmail', redirectUri: () => REDIRECT, go: (url) => (sentTo = url), fetch: request });
-  const jmap = createJmapMail({ auth, fetch: request, save: (data, name) => saved.push({ data, name }) });
-  return {
-    auth, ...jmap, saved,
-    async signIn(who: { email: string; password: string }) {
-      await auth.start();
-      const query = await onSignInPage(sentTo, who.email, who.password);
-      expect(query).toContain('code=');
-      await auth.finish(query as string);
-      return (await jmap.client.getAccounts())[0]?.id as string;
-    },
-    url: async () => {
-      await auth.start();
-      return sentTo;
-    },
-  };
-}
+const signing = session(() => server.url);
+const { onSignInPage, client } = signing;
 
 let asha: ReturnType<typeof client>;
 let id: string;
 
 beforeAll(async () => {
-  server = await startStalwart({ port: 18080, publicUrl: 'http://127.0.0.1:18080', redirectUris: [REDIRECT], bulk: BULK, webUi: false });
+  server = await startStalwart({ port: 18080, publicUrl: 'http://127.0.0.1:18080', redirectUris: [signing.redirect], bulk: BULK, webUi: false });
   before = await stateOf(server.url, server.accounts.asha);
   asha = client();
   id = await asha.signIn(server.accounts.asha);
@@ -162,8 +129,8 @@ describe('reading', () => {
 });
 
 describe('boundaries', () => {
-  it('changes nothing on the server, and refuses to try', async () => {
-    await expect(asha.call([['Email/set', { accountId: id, destroy: ['a'] }, 's']])).rejects.toMatchObject({ code: 'unsupported' });
+  it('changes nothing on the server by reading, and refuses what is not listed', async () => {
+    await expect(asha.call([['SieveScript/get', { accountId: id }, 's']])).rejects.toMatchObject({ code: 'unsupported' });
     expect(await stateOf(server.url, server.accounts.asha)).toEqual(before);
   });
 

@@ -1,8 +1,4 @@
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { App } from '../App';
-import { mail } from '../mail';
 import { createJmapMail } from '../mail/jmap/client';
 import { createOAuth } from '../mail/jmap/oauth';
 import { fileName, htmlToText, line, mailboxes } from '../mail/jmap/parse';
@@ -100,14 +96,46 @@ describe('the JMAP client', () => {
     expect(asked.every((each) => each.path.startsWith('/'))).toBe(true);
   });
 
-  it('refuses every method that could change mail, before sending anything', async () => {
+  it('sends only the listed methods and argument shapes', async () => {
     const { auth, asked, request } = signedIn(() => token(1));
-    const { client, call } = createJmapMail({ auth, fetch: request });
-    for (const method of ['Email/set', 'Mailbox/set', 'EmailSubmission/set', 'Email/import', 'Identity/get']) {
-      await expect(call([[method, {}, 'x']])).rejects.toMatchObject({ code: 'unsupported' });
+    const { call } = createJmapMail({ auth, fetch: request });
+    const draft = {
+      mailboxIds: { d: true }, keywords: { $draft: true }, from: [{ name: null, email: 'a@b.test' }], to: [], cc: [], bcc: [], subject: '',
+      textBody: [{ partId: 'body', type: 'text/plain' }], bodyValues: { body: { value: '' } },
+    };
+    const submit = { identityId: 'i', emailId: 'e', envelope: { mailFrom: { email: 'a@b.test', parameters: null }, rcptTo: [{ email: 'c@d.test' }] } };
+    const refused: [string, object][] = [
+      // Methods that are not needed at all.
+      ['Email/import', {}], ['SieveScript/set', {}], ['VacationResponse/set', {}], ['Blob/get', {}], ['constructor', {}],
+      // Needed methods with anything more than they need.
+      ['Mailbox/set', { accountId: 'a', destroy: ['x'] }],
+      ['Mailbox/set', { accountId: 'a', update: { x: { name: 'y' } } }],
+      ['Identity/set', { accountId: 'a', update: { i: { email: 'evil@b.test' } } }],
+      ['Identity/set', { accountId: 'a', update: { i: { bcc: [] } } }],
+      ['Identity/set', { accountId: 'a', create: { n: {} } }],
+      ['Email/set', { accountId: 'a', update: { e: { subject: 'rewritten' } } }],
+      ['Email/set', { accountId: 'a', update: { e: { 'keywords/$other': true } } }],
+      ['Email/set', { accountId: 'a', update: { e: { mailboxIds: {} } } }],
+      ['Email/set', { accountId: 'a', create: { n: { ...draft, keywords: {} } } }],
+      ['Email/set', { accountId: 'a', create: { n: { ...draft, 'header:X-Evil': 'x' } } }],
+      ['Email/set', { accountId: 'a', create: { n: { ...draft, htmlBody: [] } } }],
+      ['Email/set', { accountId: 'a', create: { n: { ...draft, subject: 'x\r\nBcc: evil@b.test' } } }],
+      ['Email/set', { accountId: 'a', create: { n: { ...draft, to: [{ name: 'a\nb', email: 'c@d.test' }] } } }],
+      ['Email/set', { accountId: 'a', create: { n: { ...draft, attachments: [{ blobId: 'b', type: 'text/plain', name: 'a\r\nX: 1', disposition: 'attachment' }] } } }],
+      ['EmailSubmission/set', { accountId: 'a', destroy: ['s'] }],
+      ['EmailSubmission/set', { accountId: 'a', onSuccessDestroyEmail: ['#send'] }],
+      ['EmailSubmission/set', { accountId: 'a', update: { s: { undoStatus: 'final' } } }],
+      ['EmailSubmission/set', { accountId: 'a', create: { send: { ...submit, envelope: { ...submit.envelope, rcptTo: [{ email: 'c@d.test\r\nDATA' }] } } } }],
+    ];
+    for (const [method, args] of refused) {
+      await expect(call([[method, args as Record<string, unknown>, 'x']]), JSON.stringify([method, args])).rejects.toMatchObject({ code: 'unsupported' });
     }
-    await expect(client.setKeyword('a', ['t'], '$seen', true)).rejects.toMatchObject({ code: 'unsupported' });
     expect(asked).toHaveLength(0);
+    // The shapes the app does use pass, and reach the server.
+    for (const [method, args] of [['Email/set', { accountId: 'a', create: { n: draft } }], ['EmailSubmission/set', { accountId: 'a', create: { send: submit } }]] as const) {
+      await expect(call([[method, args, 'x']])).rejects.not.toMatchObject({ code: 'unsupported' });
+    }
+    expect(asked.length).toBeGreaterThan(0);
   });
 
   it('reports a proxy with no server behind it as offline', async () => {
@@ -141,29 +169,5 @@ describe('untrusted server data', () => {
     ]);
     expect(ids.toServer('inbox')).toBe('z');
     expect(list.map((box) => box.id).sort()).toEqual(['inbox', 'm-x', 'm-y']);
-  });
-});
-
-describe('a read-only screen', () => {
-  it('offers nothing that changes mail, and opening a message leaves it unread', async () => {
-    const user = userEvent.setup();
-    Object.defineProperty(mail, 'readOnly', { value: true, configurable: true });
-    const write = vi.spyOn(mail, 'setKeyword');
-    try {
-      window.location.hash = '#/mail/inbox';
-      render(<App />);
-      await user.click(await screen.findByRole('link', { name: /Second round of the label sketches/ }));
-      await screen.findByRole('region', { name: 'Conversation' });
-      await user.keyboard('ces#ur!');
-      for (const name of [/^Compose/, /^Reply/, /^Archive/, /^Delete/, /^Move to/, /star/i, /^Mark/, /^Select/, /New folder/]) {
-        expect(screen.queryByRole('button', { name }), String(name)).toBeNull();
-        expect(screen.queryByRole('checkbox', { name }), String(name)).toBeNull();
-      }
-      expect(screen.queryByRole('link', { name: 'Aliases' })).toBeNull();
-      expect(screen.queryByRole('dialog')).toBeNull();
-      expect(write).not.toHaveBeenCalled();
-    } finally {
-      Object.defineProperty(mail, 'readOnly', { value: false });
-    }
   });
 });

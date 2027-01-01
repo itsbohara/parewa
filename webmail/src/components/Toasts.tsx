@@ -10,6 +10,7 @@ function Countdown({ until }: { until: number }) {
     const timer = setInterval(() => setSeconds(Math.max(0, Math.ceil((until - Date.now()) / 1000))), 250);
     return () => clearInterval(timer);
   }, [until]);
+  if (seconds === 0) return null;
   // Hidden from screen readers, which would otherwise read every second aloud.
   return <span aria-hidden="true" className="toast-count">{seconds}s</span>;
 }

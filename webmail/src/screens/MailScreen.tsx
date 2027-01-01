@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Divider } from '../components/Divider';
 import { ThreadList, ThreadListSkeleton, type RowActions } from '../components/ThreadList';
 import { Button, ConfirmDialog, EmptyState, ErrorState, IconButton, Menu } from '../components/ui';
-import { mail, type Account, type EmailFilter, type Id, type Mailbox, type ThreadSummary } from '../mail';
+import { mail, type Account, type EmailFilter, type Id, type Mailbox, type ThreadSummary, type TrashContents } from '../mail';
 import { openDraft } from '../state/composer';
 import { count } from '../state/format';
 import { useHotkeys } from '../state/hotkeys';
@@ -85,7 +85,8 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
   const [selected, setSelected] = useState<ReadonlySet<Id>>(nothing);
   const [anchor, setAnchor] = useState<Id | null>(null);
   const [cursorId, setCursorId] = useState<Id | null>(null);
-  const [confirming, setConfirming] = useState<Id[] | 'all' | null>(null);
+  /** Counted when the dialog opens, and exactly that is deleted. */
+  const [confirming, setConfirming] = useState<(TrashContents & { all: boolean }) | null>(null);
 
   const query = route.name === 'search' ? route.query : '';
   const filter = useMemo<EmailFilter>(
@@ -113,6 +114,18 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
     go(window.matchMedia(SPLIT).matches ? (next?.id ?? null) : null, true);
   };
 
+  const confirmDelete = (ids: Id[] | null) =>
+    void attempt('delete', async () => {
+      const found = await mail.trashContents(account.id, ids);
+      if (found.emailIds.length > 0) setConfirming({ ...found, all: ids === null });
+      else showToast({ message: 'There is nothing left in Trash to delete.' });
+    });
+  /** A selection made under one filter must not carry into another, where part of it is hidden. */
+  const showOnly = (unread: boolean) => {
+    setUnreadOnly(unread);
+    setSelected(nothing);
+  };
+
   const actions: ThreadActions = {
     move: (ids, to) => {
       if (ids.length === 0) return;
@@ -120,13 +133,13 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
     },
     remove: (ids) => {
       if (ids.length === 0) return;
-      if (inTrash) setConfirming(ids);
+      if (inTrash) confirmDelete(ids);
       else actions.move(ids, 'trash');
     },
-    star: (ids, on) => void attempt(on ? 'add the star' : 'remove the star', () => mail.setKeyword(account.id, ids, '$flagged', on)),
-    markRead: (ids) => void attempt('mark as read', () => mail.setKeyword(account.id, ids, '$seen', true)).then(() => setSelected(nothing)),
+    star: (ids, on) => void attempt(on ? 'add the star' : 'remove the star', () => mail.setKeyword(account.id, ids, '$flagged', on, mailboxId)),
+    markRead: (ids) => void attempt('mark as read', () => mail.setKeyword(account.id, ids, '$seen', true, mailboxId)).then(() => setSelected(nothing)),
     markUnread: (ids) =>
-      void attempt('mark as unread', () => mail.setKeyword(account.id, ids, '$seen', false)).then((done) => {
+      void attempt('mark as unread', () => mail.setKeyword(account.id, ids, '$seen', false, mailboxId)).then((done) => {
         if (!done) return;
         setSelected(nothing);
         if (openId && ids.includes(openId)) go(null);
@@ -169,7 +182,7 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
     if (anyUnread) actions.markRead(ids);
     else if (ids.length > 0) actions.markUnread(ids);
   };
-  const editing: Record<string, () => void> = mail.readOnly ? {} : {
+  const editing: Record<string, () => void> = {
     x: () => {
       const id = cursorId ?? openId;
       if (id) rowActions.toggleSelect(id, false);
@@ -203,12 +216,12 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
   else if (list.status === 'error') body = <ErrorState what="your mail" error={list.error} onRetry={list.reload} />;
   else if (total === 0) {
     const empty = emptyMessage(route, mailbox, unreadOnly);
-    body = <EmptyState title={empty.title} action={unreadOnly ? <Button onClick={() => setUnreadOnly(false)}>Show all</Button> : undefined}>{empty.text}</EmptyState>;
+    body = <EmptyState title={empty.title} action={unreadOnly ? <Button onClick={() => showOnly(false)}>Show all</Button> : undefined}>{empty.text}</EmptyState>;
   } else {
     body = (
       <ThreadList
         label={title} threads={threads} total={total} openId={openId} cursorId={cursorId} selected={selected} actions={rowActions}
-        showRecipients={mailbox?.role === 'sent' || (mail.readOnly && isDrafts)} linkFor={(threadId) => href({ ...route, threadId })} onMove={step} onNeed={setLimit}
+        showRecipients={mailbox?.role === 'sent'} linkFor={(threadId) => href({ ...route, threadId })} onMove={step} onNeed={setLimit}
       />
     );
   }
@@ -222,9 +235,9 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
       <section className="list-pane" aria-label={title}>
         <div className="bar list-bar" role={selected.size > 0 ? 'toolbar' : undefined} aria-label={selected.size > 0 ? 'Selected conversations' : undefined} data-bulk={selected.size > 0 || undefined}>
           <IconButton className="open-menu" label="Open menu" icon={MenuIcon} onClick={onOpenMenu} />
-          {!mail.readOnly && <label className="bar-check">
+          <label className="bar-check">
             <input ref={checkbox} type="checkbox" checked={allLoaded} disabled={threads.length === 0} aria-label="Select all shown" onChange={() => setSelected(allLoaded ? nothing : new Set(threads.map((thread) => thread.id)))} />
-          </label>}
+          </label>
           {selected.size > 0 ? (
             <>
               <strong className="bulk-count" aria-live="polite">{selected.size.toLocaleString('en')} selected</strong>
@@ -245,12 +258,12 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
               {route.name === 'search' && <SearchField query={query} scope="inbox" />}
               {unread > 0 && <span className="bar-count">{unread.toLocaleString('en')}<span className="visually-hidden"> unread</span></span>}
               <span className="gap" />
-              {!mail.readOnly && inTrash && total > 0 && <Button onClick={() => setConfirming('all')}>Empty trash</Button>}
+              {inTrash && (mailbox?.totalThreads ?? total) > 0 && <Button onClick={() => confirmDelete(null)}>Empty trash</Button>}
               {route.name === 'mailbox' && <IconButton className="bar-search" label="Search" icon={Search} onClick={openPalette} />}
               {canFilter && (
                 <div className="segments" role="group" aria-label="Show">
-                  <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>All</button>
-                  <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>Unread</button>
+                  <button type="button" aria-pressed={!unreadOnly} onClick={() => showOnly(false)}>All</button>
+                  <button type="button" aria-pressed={unreadOnly} onClick={() => showOnly(true)}>Unread</button>
                 </div>
               )}
             </>
@@ -283,25 +296,28 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
       {openId && (
         <div className="reader-pane">
           <Reader
-            account={account} threadId={openId} mailboxes={mailboxes} actions={actions} inSearch={route.name === 'search'} onBack={() => { setCursorId(openId); go(null); }}
+            account={account} threadId={openId} mailboxes={mailboxes} actions={actions} inSearch={route.name === 'search'} view={mailboxId} onBack={() => { setCursorId(openId); go(null); }}
             onPrevious={at > 0 ? () => step(-1) : null} onNext={at >= 0 && at < threads.length - 1 ? () => step(1) : null}
           />
         </div>
       )}
       {confirming && (
         <ConfirmDialog
-          title={confirming === 'all' ? 'Empty trash?' : 'Delete forever?'} action={confirming === 'all' ? 'Empty trash' : 'Delete forever'} onClose={() => setConfirming(null)}
+          title={confirming.all ? 'Empty trash?' : 'Delete forever?'} action={confirming.all ? 'Empty trash' : 'Delete forever'} onClose={() => setConfirming(null)}
           onConfirm={() => {
-            const run = confirming === 'all' ? () => mail.emptyMailbox(account.id, 'trash') : () => mail.destroyThreads(account.id, confirming);
-            const ids = confirming === 'all' ? threads.map((thread) => thread.id) : confirming;
-            void attempt('delete', run).then((done) => {
+            const { emailIds, threadIds, all } = confirming;
+            void attempt('delete', () => mail.destroyEmails(account.id, emailIds)).then((done) => {
               if (!done) return;
-              leave(ids);
-              showToast({ message: confirming === 'all' ? 'Trash emptied' : 'Deleted forever' });
+              leave(threadIds);
+              showToast({ message: all ? 'Trash emptied' : 'Deleted forever' });
             });
           }}
         >
-          <p>{confirming === 'all' ? `This deletes ${count(total, 'conversation')}.` : `This deletes ${count(confirming.length, 'conversation')}.`} You can’t undo it. Copies in your server’s backups stay until those backups are removed.</p>
+          <p>
+            This deletes {confirming.all ? 'everything now in Trash: ' : ''}{count(confirming.threadIds.length, 'conversation')} ({count(confirming.emailIds.length, 'message')}).
+            {unreadOnly ? ' The Unread filter doesn’t limit this: read messages are included.' : ''}
+          </p>
+          <p>Mail that reaches Trash from now on is kept. You can’t undo this. Copies in your server’s backups stay until those backups are removed.</p>
         </ConfirmDialog>
       )}
     </div>

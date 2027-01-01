@@ -63,6 +63,8 @@ export interface Email {
   htmlOnly?: boolean;
   /** The text was too long to fetch whole. */
   truncated?: boolean;
+  /** The HTML was broken or unusual, so some of its text may not have been taken out. */
+  textMayBeMissing?: boolean;
   checks: SenderChecks | null;
   warning: Warning | null;
   /** Id of the mailing list subscription this came from, if any. */
@@ -73,6 +75,10 @@ export interface Email {
   keyLost: boolean;
   /** Set on a draft whose last send attempt was refused. */
   sendError: string | null;
+  /** Where the sender asks for answers, when they say. */
+  replyTo?: EmailAddress[];
+  /** The address this copy was delivered to: how a Bcc'd reader knows which one was used. */
+  deliveredTo?: EmailAddress[];
 }
 
 /** One row of a message list: a thread as seen from one mailbox or search. */
@@ -164,7 +170,28 @@ export interface Draft {
   inReplyTo: Id | null;
   threadId: Id | null;
   sendError: string | null;
+  /** The same for every saved version of one draft, so a retried save replaces it and adds none. */
+  key?: string;
 }
+
+/**
+ * How a message left: `sent` when every receiving server took it, `accepted` when ours has it
+ * but delivery is not confirmed, `cancelled` when it was stopped in time.
+ */
+export type Delivery = 'sent' | 'accepted' | 'cancelled';
+
+/** What a permanent delete would remove, fixed at the moment it was counted. */
+export interface TrashContents {
+  emailIds: Id[];
+  threadIds: Id[];
+}
+
+/**
+ * Whether a message belongs to what a list shows. Trash and Junk are looked at only from
+ * inside them, so marking or starring elsewhere leaves those copies alone.
+ */
+export const shownIn = (mailboxIds: Record<Id, true>, view: Id | null | undefined): boolean =>
+  view === 'trash' || view === 'junk' ? Boolean(mailboxIds[view]) : !mailboxIds.trash && !mailboxIds.junk;
 
 export interface Submission {
   id: Id;
@@ -223,7 +250,9 @@ export type MailErrorCode =
   | 'passphrase'
   | 'limit'
   | 'notFound'
-  | 'unsupported';
+  | 'unsupported'
+  /** Someone else changed it first. */
+  | 'conflict';
 
 export class MailError extends Error {
   readonly code: MailErrorCode;
@@ -231,5 +260,30 @@ export class MailError extends Error {
     super(message);
     this.name = 'MailError';
     this.code = code;
+  }
+}
+
+/** Some messages were changed and some were not. */
+export class PartialError extends MailError {
+  /** Enough to undo the part that worked. */
+  readonly undo: UndoState;
+  constructor(message: string, undo: UndoState) {
+    super('conflict', message);
+    this.name = 'PartialError';
+    this.undo = undo;
+  }
+}
+
+/**
+ * What happened to a message that did not simply leave:
+ * `notSent` (it is still in Drafts), `partly` (some recipients got it),
+ * `unknown` (the server never confirmed either way) or `queued` (the server is still trying).
+ */
+export class SendError extends MailError {
+  readonly outcome: 'notSent' | 'partly' | 'unknown' | 'queued';
+  constructor(outcome: SendError['outcome'], message: string) {
+    super('send', message);
+    this.name = 'SendError';
+    this.outcome = outcome;
   }
 }

@@ -22,6 +22,7 @@ export function fileSize(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
+export const identityLabel = (identity: { name: string; email: string }) => (identity.name ? `${identity.name} (${identity.email})` : identity.email);
 export const displayName = (address: EmailAddress | undefined) => address?.name || address?.email || 'Unknown sender';
 export const peopleList = (addresses: EmailAddress[]) => addresses.map(displayName).join(', ');
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
@@ -56,6 +57,9 @@ export function splitQuote(text: string): [own: string, quoted: string] {
 export const isValidEmail = (text: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]+$/.test(text);
 
 /** Reads `Name <a@b.example>` or a bare address. */
+/** The addresses in what was typed into a recipient field. */
+export const typedAddresses = (text: string): EmailAddress[] => text.split(/[,;\n]/).filter((part) => part.trim()).map(parseAddress);
+
 export function parseAddress(text: string): EmailAddress {
   const match = /^(.*?)<([^>]+)>$/.exec(text.trim());
   if (match) return { name: match[1]?.trim().replace(/^"|"$/g, '') || null, email: (match[2] ?? '').trim() };

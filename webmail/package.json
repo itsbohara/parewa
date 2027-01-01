@@ -2,7 +2,7 @@
   "name": "parewa-webmail",
   "private": true,
   "version": "0.0.0",
-  "description": "Parewa Mail webmail (v0.3): read-only against a real server, mock for design work",
+  "description": "Parewa Mail webmail (v0.3): reads and sends on a real server, mock for design work",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {

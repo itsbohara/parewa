@@ -3,6 +3,7 @@ import type {
   Alias,
   AliasList,
   Attachment,
+  Delivery,
   Draft,
   EmailAddress,
   EmailFilter,
@@ -15,6 +16,7 @@ import type {
   Submission,
   Subscription,
   Thread,
+  TrashContents,
   UndoState,
 } from './types';
 
@@ -24,8 +26,6 @@ import type {
  * Every method rejects with a `MailError`.
  */
 export interface MailClient {
-  /** Only reading is connected: screens hide every action that would change mail. */
-  readonly readOnly: boolean;
   /** Sample data: nothing is real, and the screens say so where it matters. */
   readonly isSample: boolean;
 
@@ -54,10 +54,13 @@ export interface MailClient {
   getThread(accountId: Id, threadId: Id): Promise<Thread>;
   /** `from` limits the move to messages in that mailbox, so sent replies stay in Sent. */
   moveThreads(accountId: Id, threadIds: Id[], from: Id | null, to: Id): Promise<UndoState>;
-  setKeyword(accountId: Id, threadIds: Id[], keyword: Keyword, on: boolean): Promise<UndoState>;
+  /** `view` is the mailbox on screen, or null for a search: see `shownIn`. */
+  setKeyword(accountId: Id, threadIds: Id[], keyword: Keyword, on: boolean, view?: Id | null): Promise<UndoState>;
   restore(accountId: Id, previous: UndoState): Promise<void>;
-  destroyThreads(accountId: Id, threadIds: Id[]): Promise<void>;
-  emptyMailbox(accountId: Id, mailboxId: Id): Promise<void>;
+  /** What is in Trash now: all of it, or the part belonging to these threads. */
+  trashContents(accountId: Id, threadIds: Id[] | null): Promise<TrashContents>;
+  /** For good: exactly these messages, and of them only those still in Trash. */
+  destroyEmails(accountId: Id, emailIds: Id[]): Promise<void>;
 
   /** Remote images go through this so a server-side proxy can be used. Returns a safe URL. */
   loadRemoteImage(url: string): string;
@@ -67,11 +70,15 @@ export interface MailClient {
   suggestAddresses(accountId: Id, text: string): Promise<EmailAddress[]>;
   getDraft(accountId: Id, draftId: Id): Promise<Draft>;
   saveDraft(draft: Draft): Promise<Id>;
+  /** Something the last save had to do that the writer should know, said once. */
+  draftNotice?(key: string): string | null;
   discardDraft(accountId: Id, draftId: Id): Promise<void>;
   submitDraft(accountId: Id, draftId: Id, holdSeconds: number): Promise<Submission>;
   cancelSubmission(submissionId: Id): Promise<void>;
-  /** Settles once the message has left, was refused (`send`), or was cancelled (false). */
-  waitForSubmission(submissionId: Id): Promise<boolean>;
+  /** Messages the server is still holding, or refused while nobody was watching. */
+  recoverSubmissions(accountId: Id): Promise<Submission[]>;
+  /** Settles once the message has left or was cancelled. A refusal rejects (`send`). */
+  waitForSubmission(submissionId: Id): Promise<Delivery>;
 
   getSubscriptions(accountId: Id): Promise<Subscription[]>;
   /** Blocks the sender now. The unsubscribe request leaves after `holdSeconds`. */

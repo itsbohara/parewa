@@ -1,3 +1,4 @@
+import { backend } from '#backend';
 import { AtSign, ChevronDown, Folder, LogOut, Plus, Search, Settings, SquarePen, SunMoon, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { mail, type Account, type Mailbox } from '../mail';
@@ -102,7 +103,7 @@ export function Sidebar({ account, accounts, mailboxes, route, onSignOut, onNavi
         ]}
       />
       <div className="sidebar-actions">
-        {!mail.readOnly && <button type="button" className="nav-item compose-button" title="Compose (C)" onClick={() => { onNavigate?.(); openComposer(newDraft(account)); }}><SquarePen size={16} aria-hidden="true" />Compose</button>}
+        <button type="button" className="nav-item compose-button" title="Compose (C)" onClick={() => { onNavigate?.(); openComposer(newDraft(account)); }}><SquarePen size={16} aria-hidden="true" />Compose</button>
         <button type="button" className="nav-item" title="Search (/ or Ctrl+K)" onClick={() => { onNavigate?.(); openPalette(); }}><Search size={16} aria-hidden="true" />Search</button>
         <a className="nav-item" href={href({ name: 'settings', section: null })} aria-current={route.name === 'settings' ? 'page' : undefined} onClick={onNavigate}><Settings size={16} aria-hidden="true" />Settings</a>
       </div>
@@ -110,9 +111,9 @@ export function Sidebar({ account, accounts, mailboxes, route, onSignOut, onNavi
         <h2 className="nav-heading">Mail</h2>
         <ul>
           {system.map((mailbox) => link(mailbox))}
-          {!mail.readOnly && item('aliases', { name: 'aliases' }, route.name === 'aliases', <AtSign size={16} aria-hidden="true" />, 'Aliases')}
+          {backend.parts && item('aliases', { name: 'aliases' }, route.name === 'aliases', <AtSign size={16} aria-hidden="true" />, 'Aliases')}
         </ul>
-        {(!mail.readOnly || folders.length > 0) && <div className="nav-heading"><h2>Folders</h2>{!mail.readOnly && <IconButton label="New folder" icon={Plus} onClick={() => setCreating(true)} />}</div>}
+        <div className="nav-heading"><h2>Folders</h2><IconButton label="New folder" icon={Plus} onClick={() => setCreating(true)} /></div>
         <ul>
           {folders.filter((mailbox) => !mailbox.parentId).flatMap((mailbox) => [link(mailbox), ...folders.filter((child) => child.parentId === mailbox.id).map((child) => link(child, true))])}
         </ul>
