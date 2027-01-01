@@ -1,3 +1,4 @@
+import { mail } from '../mail';
 import { Dialog } from './ui';
 
 const groups: { title: string; keys: [string, string][] }[] = [
@@ -9,7 +10,7 @@ const groups: { title: string; keys: [string, string][] }[] = [
 export function ShortcutTable() {
   return (
     <div className="shortcuts">
-      {groups.map((group) => (
+      {groups.slice(0, mail.readOnly ? 1 : groups.length).map((group) => (
         <section key={group.title}>
           <h3>{group.title}</h3>
           <dl>{group.keys.map(([key, does]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{does}</dd></div>)}</dl>

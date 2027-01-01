@@ -28,7 +28,7 @@ function AttachmentItem({ accountId, attachment }: { accountId: Id; attachment: 
     try {
       await mail.downloadBlob(accountId, attachment);
       setState({ status: 'idle' });
-      showToast({ message: `Mock download of ${attachment.name} finished. No file was saved.` });
+      if (mail.isSample) showToast({ message: `Mock download of ${attachment.name} finished. No file was saved.` });
     } catch (error) {
       setState({ status: 'failed', reason: toMailError(error).message });
     }

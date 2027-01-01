@@ -26,7 +26,7 @@ export const displayName = (address: EmailAddress | undefined) => address?.name 
 export const peopleList = (addresses: EmailAddress[]) => addresses.map(displayName).join(', ');
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-const risky = /\.(exe|scr|bat|cmd|js|msi|vbs|apk|jar|com)$/i;
+const risky = /\.(exe|scr|bat|cmd|js|msi|vbs|apk|jar|com|ps1|sh|hta|lnk)$/i;
 export const isRiskyFile = (attachment: Attachment) => risky.test(attachment.name);
 
 export const isValidEmail = (text: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]+$/.test(text);

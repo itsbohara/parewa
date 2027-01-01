@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
-import { mockControls } from '../mail';
+import { mockControls } from '../mail/mock/active';
 import { SAMPLE_RECOVERY_KEY } from '../mail/mock/client';
 
 const openAt = (hash: string) => {

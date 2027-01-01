@@ -31,7 +31,7 @@ export function buildFrame(html: string, showImages: boolean): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>html{background:#fff}body{margin:0;padding:20px;font-family:system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head><body>${page.body.innerHTML}</body></html>`;
 }
 
-const showLink = (url: string) => showToast({ message: `Links don’t open in this prototype. This one goes to ${url}` });
+const showLink = (url: string) => showToast({ message: `Links don’t open ${mail.isSample ? 'in this prototype' : 'yet'}. This one goes to ${url}` });
 
 function HtmlBody({ html, showImages, linksOff, title }: { html: string; showImages: boolean; linksOff: boolean; title: string }) {
   const [height, setHeight] = useState(320);

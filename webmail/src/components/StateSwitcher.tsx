@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { mail, mockControls } from '../mail';
+import { mail } from '../mail';
+import { mockControls } from '../mail/mock/active';
 import { defaultScenario, formatScenario, type EncryptionScenario, type ListState, type Scenario } from '../mail/mock/scenario';
 import { newDraft, openComposer } from '../state/composer';
 import { navigate, type Route } from '../state/router';

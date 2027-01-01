@@ -12,11 +12,14 @@ export default tseslint.config(
   jsxA11y.flatConfigs.recommended,
   { languageOptions: { globals: globals.browser } },
   {
-    // The prototype must never reach a network. Screens talk to `mail` only.
+    // Screens talk to `mail` only. Network code lives in the JMAP client and its tests.
     files: ['src/**'],
+    ignores: ['src/mail/jmap/**', 'src/test/integration/**'],
     rules: {
       'no-restricted-globals': ['error', 'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'],
       '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
+  { files: ['src/mail/jmap/**', 'src/test/integration/**'], rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] } },
+  { files: ['test-server/**'], languageOptions: { globals: globals.node } },
 );

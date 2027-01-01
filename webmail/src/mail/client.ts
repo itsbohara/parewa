@@ -19,11 +19,16 @@ import type {
 } from './types';
 
 /**
- * Everything the screens may ask of a mail server. The mock implements it today; a JMAP
- * client can implement it later. See the README for the JMAP method behind each call.
+ * Everything the screens may ask of a mail server. `mock/` implements it with sample data
+ * and `jmap/` reads a real server. See the README for the JMAP method behind each call.
  * Every method rejects with a `MailError`.
  */
 export interface MailClient {
+  /** Only reading is connected: screens hide every action that would change mail. */
+  readonly readOnly: boolean;
+  /** Sample data: nothing is real, and the screens say so where it matters. */
+  readonly isSample: boolean;
+
   /** Called after any change, local or pushed (JMAP: EventSource / WebSocket push). */
   subscribe(listener: () => void): () => void;
   /** Goes up with each change. Screens refetch and keep showing what they have. */
@@ -37,7 +42,8 @@ export interface MailClient {
   signOut(): Promise<void>;
   getAccounts(): Promise<Account[]>;
   updateSignature(accountId: Id, identityId: Id, signature: string): Promise<void>;
-  getQuota(accountId: Id): Promise<Quota>;
+  /** Null when the server sets no storage limit. */
+  getQuota(accountId: Id): Promise<Quota | null>;
 
   getMailboxes(accountId: Id): Promise<Mailbox[]>;
   createMailbox(accountId: Id, name: string): Promise<Id>;

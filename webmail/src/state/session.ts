@@ -9,7 +9,7 @@ export interface Session {
 const KEY = 'parewa.session';
 
 function load(): Session {
-  const start: Session = { signedIn: false, accountId: 'family' };
+  const start: Session = { signedIn: false, accountId: '' };
   try {
     return { ...start, ...(JSON.parse(sessionStorage.getItem(KEY) ?? '{}') as Partial<Session>) };
   } catch {
