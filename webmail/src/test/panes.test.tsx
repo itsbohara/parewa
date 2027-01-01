@@ -81,6 +81,15 @@ describe('dividers', () => {
     expect(track(divider)).toBe(paneTrack('list', null));
   });
 
+  it('stops the browser dragging a row link while resizing, and only then', async () => {
+    const divider = await open();
+    const link = await screen.findByText('The bicycle is fixed');
+    fireEvent.pointerDown(divider, { button: 0, isPrimary: true, clientX: 700 });
+    expect(fireEvent.dragStart(link)).toBe(false);
+    fireEvent.pointerUp(divider);
+    expect(fireEvent.dragStart(link)).toBe(true);
+  });
+
   it('puts the width back when the browser cancels a drag', async () => {
     const divider = await open();
     fireEvent.pointerDown(divider, { button: 0, isPrimary: true, clientX: 700 });

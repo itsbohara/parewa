@@ -39,8 +39,12 @@ export function Divider({ pane, label }: { pane: Pane; label: string }) {
     });
     observer.observe(parent);
     observer.observe(before);
+    // The browser may start to drag the link of a row that has grown under the pointer. That would cancel the resize.
+    const onNativeDrag = (event: Event) => drag.current && event.preventDefault();
+    document.addEventListener('dragstart', onNativeDrag);
     return () => {
       observer.disconnect();
+      document.removeEventListener('dragstart', onNativeDrag);
       if (drag.current) delete document.documentElement.dataset.resizing;
     };
   }, [pane]);
