@@ -12,6 +12,12 @@ const BLOCKS = words('address article aside blockquote br caption dd details div
 const RAW = words('script style title textarea xmp iframe noembed noframes');
 const DROPPED = words('head noscript template svg');
 const VOID = words('area base br col embed hr img input link meta source track wbr');
+/** Start tags that close an open paragraph, as a browser reads it. */
+const ENDS_P = words('address article aside blockquote details dialog div dl fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr main menu nav ol p pre search section summary table ul');
+/** What may sit in `<head>`. Anything else ends it, whether or not it was closed. */
+const IN_HEAD = words('base basefont bgsound link meta noframes noscript script style template title head html');
+/** Inside these, `<style/>` closes itself; in HTML it opens a style element. */
+const FOREIGN = words('svg math');
 /** The next one of these ends the one before, closed or not. */
 const SIBLINGS = words('dd dt li option p td th tr');
 
@@ -62,8 +68,14 @@ function readTag(html: string, at: number): Tag | null {
   return null;
 }
 
-/** The text between the tags, entities still encoded, with a newline for each block. */
-function strip(html: string): string {
+/**
+ * The text between the tags, entities still encoded, with a newline for each block.
+ * `partial` is set when something ran to the end unclosed, so text may have gone with it.
+ */
+function strip(html: string): { text: string; partial: boolean } {
+  let partial = false;
+  /** How many `<svg>` and `<math>` are open. */
+  let foreign = 0;
   const out: string[] = [];
   let lineStart = true;
   const put = (piece: string) => {
@@ -77,28 +89,43 @@ function strip(html: string): string {
   let at = 0;
   while (at < html.length) {
     const open = html.indexOf('<', at);
-    if (!dropped) put(html.slice(at, open === -1 ? html.length : open));
+    const between = html.slice(at, open === -1 ? html.length : open);
+    // Text ends a head that was never closed.
+    if (dropped?.name === 'head' && /\S/.test(between)) dropped = null;
+    if (!dropped) put(between);
     if (open === -1) break;
 
     const next = html[open + 1] ?? '';
     if (html.startsWith('<!--', open)) {
-      const close = html.indexOf('-->', open + 4);
+      // From the second dash, because "<!-->" is a whole comment.
+      const close = html.indexOf('-->', open + 2);
+      partial ||= close === -1;
       at = close === -1 ? html.length : close + 3;
     } else if (next === '!' || next === '?') {
       const close = html.indexOf('>', open);
       at = close === -1 ? html.length : close + 1;
     } else if (/[a-z]/i.test(next === '/' ? (html[open + 2] ?? '') : next)) {
       const tag = readTag(html, open);
-      if (!tag) break;
+      if (!tag) {
+        partial = true;
+        break;
+      }
       const { name, closing } = tag;
       at = tag.end;
 
+      if (FOREIGN.has(name) && !tag.selfClosing) foreign = Math.max(0, foreign + (closing ? -1 : 1));
       if (!closing && RAW.has(name)) {
+        if (foreign > 0 && tag.selfClosing) continue;
         const endTag = new RegExp(`</${name}(?=[\\s/>])`, 'gi');
         endTag.lastIndex = at;
-        at = endTag.exec(html)?.index ?? html.length;
+        const end = endTag.exec(html)?.index;
+        partial ||= end === undefined;
+        at = end ?? html.length;
         continue;
       }
+      if (dropped?.name === 'head' && !closing && !IN_HEAD.has(name)) dropped = null;
+      // A hidden paragraph ends where the next block starts.
+      if (dropped?.name === 'p' && !closing && name !== 'p' && ENDS_P.has(name)) dropped = null;
       if (dropped) {
         if (name === dropped.name) {
           if (closing) dropped.depth -= 1;
@@ -107,8 +134,6 @@ function strip(html: string): string {
           if (dropped.depth > 0) continue;
           dropped = null;
           if (closing) continue;
-        } else if (name === 'body' && dropped.name === 'head') {
-          dropped = null;
         } else {
           continue;
         }
@@ -125,11 +150,15 @@ function strip(html: string): string {
       at = open + 1;
     }
   }
-  return out.join('');
+  partial ||= dropped !== null && dropped.name !== 'head';
+  return { text: out.join(''), partial };
 }
 
-export function htmlToText(html: string): string {
-  const escaped = strip(html).replace(/</g, '&lt;');
+export function readHtml(html: string): { text: string; partial: boolean } {
+  const stripped = strip(html);
+  const escaped = stripped.text.replace(/</g, '&lt;');
   const decoded = new DOMParser().parseFromString(`<body>${escaped}`, 'text/html').body.textContent ?? '';
-  return decoded.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { text: decoded.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim(), partial: stripped.partial };
 }
+
+export const htmlToText = (html: string): string => readHtml(html).text;

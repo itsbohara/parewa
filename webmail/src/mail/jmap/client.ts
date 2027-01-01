@@ -1,11 +1,16 @@
 /**
- * Read-only `MailClient` over JMAP (RFC 8620, RFC 8621, RFC 9425).
+ * `MailClient` over JMAP (RFC 8620, RFC 8621, RFC 9425).
  *
- * Nothing here changes mail: `call` refuses every method outside `READ_METHODS`.
+ * `call` refuses every method and argument shape outside the list in `guard.ts`.
  * All requests go to this page's own origin, which a reverse proxy passes to Stalwart.
+ * Reading is here; `actions.ts` changes mail, and `compose.ts` writes and sends it.
  */
 import type { MailClient } from '../client';
 import { MailError, type Account, type EmailFilter, type Id, type Thread, type ThreadSummary } from '../types';
+import { actions } from './actions';
+import { compose } from './compose';
+import { chunks, JmapError, type Call, type Context, type Limits, type Sender } from './context';
+import { ADDRESS, allow, capabilityOf } from './guard';
 import { unreachable, type OAuth } from './oauth';
 import * as parse from './parse';
 import { FULL, ids, line, list, record, records, SUMMARY, text, type Json } from './parse';
@@ -13,13 +18,10 @@ import { FULL, ids, line, list, record, records, SUMMARY, text, type Json } from
 const CORE = 'urn:ietf:params:jmap:core';
 const MAIL = 'urn:ietf:params:jmap:mail';
 const QUOTA = 'urn:ietf:params:jmap:quota';
-
-export const READ_METHODS = new Set(['Mailbox/get', 'Email/query', 'Email/get', 'Thread/get', 'Quota/get']);
+const SUBMISSION = 'urn:ietf:params:jmap:submission';
 
 /** Longest body part fetched. Longer text is cut and the reader says so. */
 const MAX_BODY = 512 * 1024;
-
-type Call = [name: string, args: Json, tag: string];
 
 export interface JmapOptions {
   auth: OAuth;
@@ -29,9 +31,8 @@ export interface JmapOptions {
   save?: (data: Blob, name: string) => void;
 }
 
-interface Server {
+interface Server extends Limits {
   accounts: Account[];
-  maxGet: number;
   download: string;
   quota: boolean;
 }
@@ -46,6 +47,7 @@ function saveFile(data: Blob, name: string): void {
 }
 
 const DOWNLOAD = '/jmap/download/{accountId}/{blobId}/{name}?accept={type}';
+const UPLOAD = '/jmap/upload/{accountId}/';
 
 /**
  * The path of a server-supplied URL, for a request to this page's own origin. The URL parser
@@ -62,8 +64,7 @@ function ownPath(url: string): string | null {
   }
 }
 
-const chunks = <T>(items: T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, at) => items.slice(at * size, (at + 1) * size));
-
+/** Aliases, newsletter senders, blocking and encryption are not offered on a real server yet. */
 const notConnected = () => Promise.reject(new MailError('unsupported', 'This isn’t available yet.'));
 
 export function createJmapMail(options: JmapOptions) {
@@ -101,6 +102,7 @@ export function createJmapMail(options: JmapOptions) {
     mailboxIds = new Map();
     rows = new Map();
     seen.clear();
+    writer.forget();
     online = true;
     epoch += 1;
   }
@@ -154,42 +156,73 @@ export function createJmapMail(options: JmapOptions) {
   }
 
   async function call(calls: Call[]): Promise<Json[]> {
-    for (const [name] of calls) {
-      if (!READ_METHODS.has(name)) throw new MailError('unsupported', `${name} is not allowed: this version only reads mail.`);
-    }
-    const using = [CORE, MAIL, ...(calls.some(([name]) => name.startsWith('Quota/')) ? [QUOTA] : [])];
+    for (const [name, args] of calls) allow(name, args);
+    const using = [...new Set([CORE, MAIL, ...calls.flatMap(([name]) => capabilityOf(name))])];
     const answer = await json('/jmap/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ using, methodCalls: calls }) });
     const responses = list(answer.methodResponses).map(list);
     return calls.map(([name, , tag]) => {
+      // The first answer with this tag; a submission's follow-up `Email/set` shares it.
       const found = responses.find((response) => response[2] === tag);
-      if (found?.[0] !== name) {
-        const type = line(record(found?.[1]).type, 80) || 'no answer';
-        throw new MailError(type === 'accountNotFound' ? 'notFound' : 'server', `The mail server could not do that (${type}).`);
-      }
+      if (found?.[0] !== name) throw new JmapError(line(record(found?.[1]).type, 80) || 'no answer');
       return record(found[1]);
     });
   }
 
+  const one = async (method: string, args: Json) => (await call([[method, args, 'x']]))[0] as Json;
+
+  /** The addresses each account may send from. */
+  async function senders(accountIds: Id[]): Promise<Map<Id, Sender[]>> {
+    const found = await Promise.all(accountIds.map(async (accountId) => {
+      // An account that may not be sent from (a shared one, say) can still be read.
+      const answer = await one('Identity/get', { accountId, ids: null }).catch((error: unknown): Json => {
+        if (error instanceof JmapError) return {};
+        throw error;
+      });
+      const identities = records(answer.list).map((entry): Sender => ({
+        id: text(entry.id), name: line(entry.name, 200), email: line(entry.email, 320),
+        signature: text(entry.textSignature).replace(/\r\n?/g, '\n'),
+        replyTo: parse.addresses(entry.replyTo),
+      }));
+      // A wildcard identity ("*@domain") is no address to write as.
+      return [accountId, identities.filter((identity) => ADDRESS.test(identity.email) && !identity.email.includes('*'))] as const;
+    }));
+    return new Map(found);
+  }
+
   async function loadSession(): Promise<Server> {
     const session = await json('/jmap/session');
-    const core = record(record(session.capabilities)[CORE]);
+    const capabilities = record(session.capabilities);
+    const core = record(capabilities[CORE]);
     const primary = text(record(session.primaryAccounts)[MAIL]);
-    const accounts = Object.entries(record(session.accounts))
+    const entries = Object.entries(record(session.accounts))
       .filter(([, value]) => MAIL in record(record(value).accountCapabilities))
-      .sort(([a], [b]) => Number(b === primary) - Number(a === primary))
-      .map(([id, value]): Account => {
-        const address = line(record(value).name, 320) || line(session.username, 320);
-        // Domains and sending identities are not read: nothing is sent or managed yet.
-        return { id, name: address.split('@')[0] || address, email: address, domains: [], identities: [] };
-      });
-    if (accounts.length === 0) throw new MailError('server', 'This sign-in has no mailbox.');
-    const download = text(session.downloadUrl);
+      .sort(([a], [b]) => Number(b === primary) - Number(a === primary));
+    if (entries.length === 0) throw new MailError('server', 'This sign-in has no mailbox.');
     maxRequests = Math.max(1, Math.min(8, parse.number(core.maxConcurrentRequests) || 4));
+    const submitting = entries.filter(([, value]) => SUBMISSION in record(record(value).accountCapabilities));
+    const identities = SUBMISSION in capabilities ? await senders(submitting.map(([id]) => id)) : new Map<Id, Sender[]>();
+    const accounts = entries.map(([id, value]): Account => {
+      const address = line(record(value).name, 320) || line(session.username, 320);
+      // Domains are the admin's; nothing here reads them.
+      return {
+        id, name: address.split('@')[0] || address, email: address, domains: [],
+        identities: (identities.get(id) ?? []).map(({ id: identity, name, email, signature }) => ({ id: identity, name, email, signature })),
+      };
+    });
+    const download = text(session.downloadUrl);
+    const upload = ownPath(text(session.uploadUrl).replace('{accountId}', '__account__'))?.replace('__account__', '{accountId}');
+    const submission = record(record(record(entries[0]?.[1]).accountCapabilities)[SUBMISSION]);
+    const mailLimits = record(record(record(entries[0]?.[1]).accountCapabilities)[MAIL]);
     return {
       accounts,
+      identities,
       maxGet: Math.max(1, Math.min(500, parse.number(core.maxObjectsInGet) || 500)),
+      maxSet: Math.max(1, Math.min(500, parse.number(core.maxObjectsInSet) || 500)),
+      maxUpload: Math.min(parse.number(core.maxSizeUpload) || 25_000_000, parse.number(mailLimits.maxSizeAttachmentsPerEmail) || Infinity),
+      maxDelay: parse.number(submission.maxDelayedSend),
+      upload: upload?.includes('{accountId}') ? upload : UPLOAD,
       download: download.includes('{blobId}') ? download : DOWNLOAD,
-      quota: QUOTA in record(session.capabilities),
+      quota: QUOTA in capabilities,
     };
   }
 
@@ -266,7 +299,7 @@ export function createJmapMail(options: JmapOptions) {
         unread: all.some((email) => !email.keywords.$seen),
         flagged: all.some((email) => email.keywords.$flagged),
         hasAttachment: all.some((email) => attached.has(email.id)),
-        encrypted: false, draftId: null, sendError: null, warning: null,
+        encrypted: false, draftId: last.keywords.$draft ? last.id : null, sendError: writer.sendError(last.id) ?? null, warning: null,
       });
     }
   }
@@ -330,8 +363,43 @@ export function createJmapMail(options: JmapOptions) {
     window.addEventListener('online', wake);
   }
 
+  /** Drops what was read before a change, so the screens load it again. */
+  function changed(): void {
+    mailboxIds = new Map();
+    rows = new Map();
+    version += 1;
+    emit();
+  }
+
+  const context: Context = {
+    call,
+    one,
+    changed,
+    folders,
+    limits: session,
+    epoch: () => epoch,
+    version: () => version,
+    forgetSession: () => {
+      server = null;
+    },
+    send: (path, init) => json(path, init),
+    async roleMailbox(accountId, role) {
+      const names: Record<string, string> = { archive: 'Archive', drafts: 'Drafts', sent: 'Sent Items', junk: 'Junk Mail', trash: 'Deleted Items' };
+      const existing = (await folders(accountId)).ids.toServer(role);
+      if (existing) return existing;
+      if (!names[role]) throw new MailError('notFound', 'That folder no longer exists.');
+      const answer = await one('Mailbox/set', { accountId, create: { new: { name: names[role], role } } });
+      const id = record(record(answer.created).new).id;
+      changed();
+      if (typeof id !== 'string') throw new MailError('server', `The ${names[role]} folder couldn’t be created.`);
+      return id;
+    },
+  };
+  const change = actions(context);
+  const writer = compose(context);
+  const { forget: _forget, sendError: _sendError, ...write } = writer;
+
   const client: MailClient = {
-    readOnly: true,
     isSample: false,
 
     subscribe(listener) {
@@ -444,22 +512,24 @@ export function createJmapMail(options: JmapOptions) {
     },
 
     loadRemoteImage: () => '',
-    createMailbox: notConnected,
-    updateSignature: notConnected,
-    queryThreadIds: notConnected,
-    moveThreads: notConnected,
-    setKeyword: notConnected,
-    restore: notConnected,
-    destroyThreads: notConnected,
-    emptyMailbox: notConnected,
-    uploadBlob: notConnected,
-    suggestAddresses: notConnected,
-    getDraft: notConnected,
-    saveDraft: notConnected,
-    discardDraft: notConnected,
-    submitDraft: notConnected,
-    cancelSubmission: notConnected,
-    waitForSubmission: notConnected,
+    ...change,
+    ...write,
+
+    async queryThreadIds(accountId, filter) {
+      const where = await condition(accountId, filter);
+      if (!where) return [];
+      const found = new Set<Id>();
+      for (let position = 0; ; ) {
+        const answer = await one('Email/query', { accountId, filter: where, sort: [{ property: 'receivedAt', isAscending: false }], collapseThreads: true, position, limit: 500, calculateTotal: true });
+        const page = ids(answer.ids);
+        page.forEach((id) => found.add(id));
+        position += page.length;
+        if (page.length === 0 || position >= parse.number(answer.total)) break;
+      }
+      const heads = await getEmails(accountId, [...found], ['id', 'threadId']);
+      return [...new Set(heads.map((head) => text(head.threadId)))];
+    },
+
     getSubscriptions: notConnected,
     unsubscribeAndBlock: notConnected,
     unblock: notConnected,

@@ -1,4 +1,4 @@
-import { mail, type Account, type Draft, type Email, type Id } from '../mail';
+import { mail, SendError, type Account, type Draft, type Email, type Id, type Submission } from '../mail';
 import { displayName, longDate } from './format';
 import { toMailError } from './resource';
 import { createStore } from './store';
@@ -23,7 +23,7 @@ export function newDraft(account: Account, patch: Partial<Draft> = {}): Draft {
   const identity = account.identities.find((candidate) => candidate.id === patch.identityId) ?? account.identities[0];
   return {
     id: null, accountId: account.id, to: [], cc: [], bcc: [], subject: '', attachments: [],
-    inReplyTo: null, threadId: null, sendError: null, ...patch, identityId: identity?.id ?? '',
+    inReplyTo: null, threadId: null, sendError: null, key: crypto.randomUUID(), ...patch, identityId: identity?.id ?? '',
     text: `\n\n${identity?.signature ?? ''}${patch.text ?? ''}`,
   };
 }
@@ -67,33 +67,57 @@ export async function openDraft(accountId: Id, draftId: Id): Promise<void> {
 
 /** Hands a saved draft to the server and offers Undo while the server holds it. */
 export async function sendDraft(accountId: Id, draftId: Id): Promise<void> {
-  const { undoSeconds } = prefsStore.get();
-  const submission = await mail.submitDraft(accountId, draftId, undoSeconds);
-  const toast = showToast({
-    message: 'Sending',
-    until: submission.sendAt,
-    action: {
-      label: 'Undo',
-      run: () => {
-        mail.cancelSubmission(submission.id).then(
-          () => openDraft(accountId, draftId),
-          (error: unknown) => showToast({ message: toMailError(error).message, tone: 'error' }),
-        );
+  followSubmission(await mail.submitDraft(accountId, draftId, prefsStore.get().undoSeconds));
+}
+
+const followed = new Set<Id>();
+
+/** Says "Sending" until the server says what became of the message, and nothing it hasn't said. */
+export function followSubmission(submission: Submission): void {
+  const { id, accountId, draftId, sendAt } = submission;
+  if (followed.has(id)) return;
+  followed.add(id);
+  let toast = 0;
+  let over = false;
+  const openAction = { label: 'Open draft', run: () => void openDraft(accountId, draftId) };
+  const sending = () => {
+    toast = showToast({
+      message: 'Sending',
+      until: sendAt,
+      sticky: true,
+      action: {
+        label: 'Undo',
+        run: () => {
+          mail.cancelSubmission(id).then(
+            () => openDraft(accountId, draftId),
+            (error: unknown) => {
+              showToast({ message: toMailError(error).message, tone: 'error' });
+              // Not confirmed and still in time: Undo can be tried again.
+              if (!over && toMailError(error).code === 'offline' && Date.now() < sendAt) sending();
+            },
+          );
+        },
       },
-    },
-  });
-  mail.waitForSubmission(submission.id).then(
+    });
+  };
+  const done = () => {
+    over = true;
+    followed.delete(id);
+    dismissToast(toast);
+  };
+  sending();
+  mail.waitForSubmission(id).then(
     (sent) => {
-      dismissToast(toast);
+      done();
       if (sent) showToast({ message: 'Message sent' });
     },
     (error: unknown) => {
-      dismissToast(toast);
-      showToast({
-        message: `Not sent. ${toMailError(error).message} The message is in Drafts.`,
-        tone: 'error',
-        action: { label: 'Open draft', run: () => void openDraft(accountId, draftId) },
-      });
+      done();
+      const { message } = toMailError(error);
+      const outcome = error instanceof SendError ? error.outcome : null;
+      if (outcome === 'notSent') showToast({ message: `Not sent. ${message} The message is in Drafts.`, tone: 'error', action: openAction });
+      else if (outcome) showToast({ message, tone: 'error' });
+      else showToast({ message: `It isn’t confirmed that the message was sent. ${message} Check Sent and Drafts.`, tone: 'error' });
     },
   );
 }

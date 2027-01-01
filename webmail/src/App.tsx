@@ -9,9 +9,10 @@ import { Toasts } from './components/Toasts';
 import { Page } from './components/Page';
 import { Button, EmptyState, ErrorState, Loading } from './components/ui';
 import { mail, type Account } from './mail';
+import { Composer } from './screens/Composer';
 import { MailScreen } from './screens/MailScreen';
 import { Settings } from './screens/Settings';
-import { closeComposer, composerStore, newDraft, openComposer } from './state/composer';
+import { closeComposer, composerStore, followSubmission, newDraft, openComposer } from './state/composer';
 import { useHotkeys } from './state/hotkeys';
 import { openPalette, paletteStore } from './state/palette';
 import { paneStyle } from './state/panes';
@@ -19,7 +20,7 @@ import { prefsStore } from './state/prefs';
 import { useOnline, useResource } from './state/resource';
 import { navigate, useRoute } from './state/router';
 import { endSession, sessionStore, startSession } from './state/session';
-import { runLatestUndo } from './state/toasts';
+import { runLatestUndo, toastStore } from './state/toasts';
 
 export function App() {
   const { signedIn } = sessionStore.use();
@@ -35,6 +36,8 @@ export function App() {
 /** The tokens in this browser are cleared at once, whether or not the server can be reached. */
 function signOut(): void {
   closeComposer();
+  // Their Undo buttons belong to the session that is ending.
+  toastStore.set([]);
   void mail.signOut();
   endSession();
   navigate({ name: 'mailbox', mailboxId: 'inbox', threadId: null });
@@ -57,7 +60,7 @@ function Banners({ account }: { account: Account }) {
   const online = useOnline();
   const [unlocking, setUnlocking] = useState(false);
   const quota = useResource(`quota/${account.id}`, () => mail.getQuota(account.id));
-  const encryption = useResource(`encryption/${account.id}`, async () => (mail.readOnly ? null : mail.getEncryption(account.id)));
+  const encryption = useResource(`encryption/${account.id}`, async () => (backend.parts ? mail.getEncryption(account.id) : null));
   return (
     <div className="banners">
       <div role="status">
@@ -85,9 +88,12 @@ function Shell({ accounts }: { accounts: Account[] }) {
   const palette = paletteStore.use();
   const { sidebarWidth } = prefsStore.use();
   const write = () => openComposer(newDraft(account));
+  useHotkeys({ c: write, z: runLatestUndo, '/': openPalette, '?': () => setHelp(true) });
 
-  const edit: Record<string, () => void> = mail.readOnly ? {} : { c: write, z: runLatestUndo };
-  useHotkeys({ ...edit, '/': openPalette, '?': () => setHelp(true) });
+  // What the server still holds, or refused while this page was away.
+  useEffect(() => {
+    mail.recoverSubmissions(account.id).then((found) => found.forEach(followSubmission), () => {});
+  }, [account.id]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -110,20 +116,20 @@ function Shell({ accounts }: { accounts: Account[] }) {
       <main className="main">
         <Banners key={account.id} account={account} />
         {(route.name === 'mailbox' || route.name === 'search') && <MailScreen account={account} mailboxes={mailboxes.data ?? []} route={route} onOpenMenu={openMenu} />}
-        {mail.readOnly && (route.name === 'senders' || route.name === 'aliases') && (
+        {!backend.parts && (route.name === 'senders' || route.name === 'aliases') && (
           <Page title={route.name === 'aliases' ? 'Aliases' : 'Newsletter senders'} onOpenMenu={openMenu}>
-            <EmptyState title="Not available yet">This version only reads mail.</EmptyState>
+            <EmptyState title="Not available yet">This webmail can’t manage these on your mail server yet.</EmptyState>
           </Page>
         )}
         {backend.parts && route.name === 'senders' && <backend.parts.Senders account={account} tab={route.tab} onOpenMenu={openMenu} />}
         {backend.parts && route.name === 'aliases' && <backend.parts.Aliases key={account.id} account={account} onOpenMenu={openMenu} />}
         {route.name === 'settings' && <Settings accounts={accounts} account={account} section={route.section} onOpenMenu={openMenu} />}
       </main>
-      {!composer && !mail.readOnly && <button type="button" className="fab" aria-label="Compose" onClick={write}><SquarePen size={20} aria-hidden="true" /></button>}
+      {!composer && <button type="button" className="fab" aria-label="Compose" onClick={write}><SquarePen size={20} aria-hidden="true" /></button>}
       {menu && <Drawer {...sidebar} onClose={() => setMenu(false)} />}
       {palette && <Palette mailboxes={mailboxes.data ?? []} onCompose={write} onShortcuts={() => setHelp(true)} onSignOut={signOut} />}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
-      {backend.parts && <backend.parts.Composer accounts={accounts} />}
+      <Composer accounts={accounts} />
     </div>
   );
 }

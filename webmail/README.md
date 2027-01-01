@@ -2,7 +2,7 @@
 
 The webmail planned for [v0.3](../docs/roadmap.md#v03-own-jmap-webmail). It runs in one of two ways, chosen when it is started or built:
 
-- **`jmap`**: reads mail from a real Stalwart server. **Read only** for now (step 1).
+- **`jmap`**: reads, organises, writes and sends mail on a real Stalwart server (step 2).
 - **`mock`**: the clickable prototype with sample mail in memory, for design work and tests. Nothing is sent and the encryption is a mock-up with no cryptography.
 
 A `jmap` build contains no sample data and never falls back to it. There is no default inside Vite: a run without `--mode jmap` or `--mode mock` stops with an error.
@@ -20,7 +20,7 @@ Needs Node.js 22.12 or newer. `npm ci` first.
 | `npm run build:mock` | The same for the mock; can be served from any path |
 | `npm run typecheck`, `npm run lint` | TypeScript; ESLint with React hooks and accessibility rules |
 | `npm test` | Vitest: both mail layers and the main flows, no server needed |
-| `npm run test:stalwart` | The JMAP client against a real Stalwart |
+| `npm run test:stalwart` | The JMAP client against a real Stalwart: reading, changing, and sending between two accounts on it |
 
 CI runs all of these checks in [webmail.yml](../.github/workflows/webmail.yml).
 
@@ -40,11 +40,33 @@ To use another address for the app, set `APP_URL` for `npm run stalwart` (it reg
 
 ## What works against a real server
 
-Sign in and out, accounts, mailboxes with counts and folders, conversation lists that load as you scroll, reading a conversation, search (including `from:`, `to:`, `subject:`, `in:`, `is:unread`, `is:starred`, `has:attachment`), storage quota, attachment download, and new mail appearing by itself.
+- **Reading:** sign in and out, accounts, mailboxes and folders with counts, conversation lists, search (including `from:`, `to:`, `subject:`, `in:`, `is:unread`, `is:starred`, `has:attachment`), quota, attachment download, new mail by itself.
+- **Organising:** mark read and unread (opening marks read), star, archive, move, junk, trash, restore, delete for good and empty Trash (both ask first), bulk actions, new folders, undo.
+- **Writing:** compose, reply, reply all, forward, attachments, identities and signatures, drafts that save by themselves, address suggestions from the last 200 messages.
+- **Sending:** the server holds each message for the undo time (delayed send); Undo cancels it there.
 
-Not connected, so hidden: writing, sending, drafts editing, move, archive, delete, star, mark read, new folders, aliases, newsletter senders, encryption, signatures and remote images. Opening a message does **not** mark it read.
+Not offered, so hidden or said to be unavailable: aliases, newsletter senders, blocking, encryption, HTML rendering, remote images, renaming or deleting folders, emptying any folder but Trash.
 
-- **Plain text only.** For HTML-only mail the text is taken out of the HTML and a note says so. HTML is not rendered until it has a tested sanitizer (step 3). Nothing remote is loaded.
+### How changes behave
+
+- Every change reads the messages first and writes with `ifInState`. If something changed in between, it reads again. A message moved or deleted elsewhere is left alone and reported; so is each message the server refuses. Undo puts back only what is still as the action left it.
+- **Delete for good** destroys only what is still in Trash.
+- **Drafts** keep one copy: each carries a private keyword (`parewa-d-…`), so a save whose answer was lost is replaced, not duplicated. A version saved by another session is kept, and yours is saved beside it. Typing in the last second before closing the tab is not saved; the browser asks first. Drafts with HTML formatting or over 5 MB, made by other programs, can't be edited here.
+- **"Message sent"** appears only when the server's delivery status says so for every recipient. A refused recipient is named; if all are refused the message goes back to Drafts. If the server still has it queued a minute later, the screen says that. If the connection drops during a send or an undo, the screen says the result is unknown.
+- **Never twice:** Stalwart 1.3.2 accepts a second submission of the same message, so the client looks for one first. Two devices pressing Send on one draft in the same instant are separated by `ifInState`.
+- **Sent** gets the message when the server accepts it, in the same request; cancelling takes it out again. So during the undo time it is already listed in Sent.
+- If the page is closed during the undo time the message still leaves. Reopening shows "Sending" with Undo while the server holds it, and reports a refusal of the last day once. A reply or forward sent that way may not be marked as answered.
+
+### What protects other people
+
+- The client sends only the methods and argument shapes in [`guard.ts`](src/mail/jmap/guard.ts): no `SieveScript`, vacation reply, import, folder deletion or identity change beyond the signature.
+- **Bcc** recipients are in the envelope and in your own copy. Stalwart removes the `Bcc` header from what it delivers (tested).
+- Names, subjects and file names lose line breaks and control characters before they reach the server. Envelope addresses are checked strictly.
+- Quoted and forwarded text is plain text.
+
+### Reading
+
+- **Plain text only.** For HTML-only mail the text is taken out of the HTML and a note says so, also when some may be missing or none could be taken. Nothing remote is loaded.
 - **Web addresses in a message are shown as text,** not links. One written with non-Latin or hidden characters is shown the way a browser would read it (`xn--…`, `%…`).
 - **Attachments** are saved, never opened. Programs, and files a browser would run script from (`.html`, `.svg` and similar), ask first.
 - **Changes** are found by polling every 30 seconds while the tab is visible, and on focus. Push over EventSource would need a streamed `fetch`, because `EventSource` can't send a token.
@@ -68,7 +90,7 @@ Mail is kept in memory only. Sign-out revokes the grant on the server; if the se
 
 Limits worth knowing:
 
-- **The token could do more than this app does.** Stalwart has no read-only scope: `urn:ietf:params:oauth:scope:mail` also allows changing and sending mail. Read only is enforced by this client, which refuses every JMAP method outside a short list.
+- **The token could do more than this app does.** The app asks for one scope, `urn:ietf:params:oauth:scope:mail` (the consent page says "Read, send and manage your email"). It covers everything above, including identities and submission, and Stalwart has no narrower one. The limit to what is listed above is this client's `guard.ts`, not the server.
 - A script injected into the page could read the refresh token and send it away. Builds carry a Content Security Policy that allows only their own origin for scripts and requests, but **CSP does not stop a script from leaving the page** for another address with the token in it. The real protection is that server text is never inserted as HTML.
 - A duplicated tab copies the refresh token, and two tabs using it would end the session in both. The copy notices (with [Web Locks](https://developer.mozilla.org/docs/Web/API/Web_Locks_API)), drops its copy and asks to sign in.
 - A reload while a token is being renewed keeps the session: Stalwart 1.3.2 accepts the previous refresh token again for a short while (it did after 45 seconds, and did not after 75).
@@ -158,7 +180,7 @@ React, TypeScript and Vite, with plain CSS and hash routes. Runtime additions ar
 ```
 src/mail/types.ts     mail types, named after JMAP
 src/mail/client.ts    MailClient: everything the screens may ask for
-src/mail/jmap/        OAuth sign-in, the read-only JMAP client, parsing of server data
+src/mail/jmap/        OAuth sign-in, the JMAP client and its allowlist, parsing of server data
 src/mail/mock/        sample data, the mock client and its conditions
 src/backend/          what differs on screen between the two; vite.config.ts picks one
 src/state/            routes, preferences, session, composer, data loading
@@ -186,16 +208,13 @@ Drag the line beside the sidebar or the message list. With the keyboard, Tab to 
 
 | `MailClient` | JMAP | On Stalwart 1.3.2 |
 |---|---|---|
-| `moveThreads`, `setKeyword`, `restore`, `destroyThreads` | `Email/set`, `Mailbox/set` | Standard |
-| `saveDraft`, `submitDraft`, `cancelSubmission` | `Email/set`, `EmailSubmission/set` | Delayed send and cancel work, see below |
-| `uploadBlob` | Upload URL of the session | Standard |
-| `suggestAddresses`, `updateSignature` | `ContactCard/query`, `Identity/set` | Not tried |
 | Aliases | `x:MaskedEmail/get`, `/set` (`urn:stalwart:jmap`) | See below |
 | Blocking | `x:BlockedSender/get`, `/set` (`urn:stalwart:jmap`), or `SieveScript/set` | See below |
 | Unsubscribing | No method | A small server part, for RFC 8058 |
 
 ### Findings (Stalwart 1.3.2, tried on a local server, 2027-01-01)
 
+- **Sending:** an unknown recipient is not refused when submitting; it shows later as `delivered: "no"` in `deliveryStatus`. Attachment blob ids of a draft stop working once the draft is replaced.
 - **Delayed send works.** The session advertises `maxDelayedSend` of 30 days and `FUTURERELEASE`. A submission with `HOLDFOR` in the envelope is `pending`; setting `undoStatus` to `canceled` stopped it and it never arrived. After delivery the same request fails with `cannotUnsend`. Tried with local delivery, not through a relay.
 - **Aliases (masked addresses):** `x:MaskedEmail/set` created one with a password sign-in. With a token of only the `mail` scope the server answered `forbidden`, so the webmail will need another scope (probably `urn:stalwart:oauth:scope:settings` or `full`; not tried).
 - **Blocked senders:** `x:BlockedSender/get` answers with a `mail` token. The [docs](https://stalw.art/docs/ref/object/blocked-sender/) say such mail goes to Junk, not that it is refused. Creating one was not tried. `SieveScript/get` also answers with a `mail` token.
@@ -207,4 +226,4 @@ Drag the line beside the sidebar or the message list. With the keyboard, Tab to 
 - **Phishing and spam reasons** are written by hand in the mock. Decide what the server can supply. The real client shows no sender checks yet.
 - **Encryption texts** follow the limits in [architecture.md](../docs/architecture.md#encryption-at-rest-verified). Recheck them against the final design.
 - **Writing** is plain text only. Decide whether formatting is needed.
-- **Not tried:** a real server behind Caddy with TLS, two-factor sign-in, shared or group accounts, encrypted mail, a screen reader, a physical phone.
+- **Not tried:** sending through an outgoing relay to another server (all tests deliver locally), a real server behind Caddy with TLS, two-factor sign-in, shared or group accounts, encrypted mail, a screen reader, a physical phone.

@@ -3,7 +3,7 @@
  * checked for its type, bounded, and stripped of characters that could disguise it.
  */
 import type { Attachment, Email, EmailAddress, Id, Keyword, Mailbox, MailboxRole } from '../types';
-import { htmlToText } from './htmlText';
+import { htmlToText, readHtml } from './htmlText';
 
 export { htmlToText };
 
@@ -121,7 +121,8 @@ export function email(found: Json, mailboxIds: MailboxIds): Email {
       });
   const plain = read(found.textBody, 'text/plain');
   const html = plain.length === 0 ? read([...list(found.textBody), ...list(found.htmlBody)].filter(unique('partId')), 'text/html') : [];
-  const body = (plain.length > 0 ? plain.join('\n\n') : htmlToText(html.join('\n'))).replace(/\r\n?/g, '\n');
+  const extracted = plain.length === 0 && html.length > 0 ? readHtml(html.join('\n')) : null;
+  const body = (extracted ? extracted.text : plain.join('\n\n')).replace(/\r\n?/g, '\n');
 
   return {
     id: text(found.id), threadId: text(found.threadId),
@@ -134,24 +135,42 @@ export function email(found: Json, mailboxIds: MailboxIds): Email {
     htmlBody: null,
     htmlOnly: !encrypted && html.length > 0,
     truncated: cut,
+    textMayBeMissing: Boolean(extracted?.partial),
     attachments: encrypted ? [] : files(found),
     checks: null, warning: null, subscriptionId: null, encrypted: false, keyLost: false, sendError: null,
   };
 }
 
 /**
- * What can be downloaded. An image between two text parts is listed by the server only in
+ * What can be downloaded. A part between two plain-text parts is listed by the server only in
  * `textBody` or `htmlBody` (RFC 8621, section 4.1.4), and the text shown here would lose it.
+ * That goes for an image, and for HTML when the message has plain text as well.
  */
-function files(found: Json): Attachment[] {
-  const inline = [...records(found.textBody), ...records(found.htmlBody)].filter((part) => !['text/plain', 'text/html'].includes(text(part.type).toLowerCase()));
+export function files(found: Json): Attachment[] {
+  const type = (part: Json) => text(part.type).toLowerCase();
+  const plain = records(found.textBody).some((part) => type(part) === 'text/plain');
+  const inline = [
+    ...records(found.textBody).filter((part) => type(part) !== 'text/plain' && (plain || type(part) !== 'text/html')),
+    // `htmlBody` alone holds the other version of the same text.
+    ...records(found.htmlBody).filter((part) => !['text/plain', 'text/html'].includes(type(part))),
+  ];
+  const seen = new Set<string>();
   return [...records(found.attachments), ...inline]
     .filter((part) => typeof part.blobId === 'string')
-    .filter(unique('blobId'))
-    .map((part): Attachment => ({ blobId: String(part.blobId), name: fileName(part.name), type: mediaType(part.type), size: number(part.size) }));
+    // By part: two identical files share a blob, and both are shown.
+    .filter((part) => {
+      const key = text(part.partId) || `blob ${String(part.blobId)}`;
+      return seen.has(key) ? false : Boolean(seen.add(key));
+    })
+    .map((part): Attachment => ({
+      blobId: String(part.blobId),
+      name: fileName(part.name ?? (type(part) === 'text/html' ? 'part.html' : null)),
+      type: mediaType(part.type),
+      size: number(part.size),
+    }));
 }
 
-function unique(key: 'partId' | 'blobId') {
+function unique(key: 'partId') {
   const seen = new Set<string>();
   return (part: unknown) => {
     const id = text(record(part)[key]);

@@ -24,8 +24,6 @@ import type {
  * Every method rejects with a `MailError`.
  */
 export interface MailClient {
-  /** Only reading is connected: screens hide every action that would change mail. */
-  readonly readOnly: boolean;
   /** Sample data: nothing is real, and the screens say so where it matters. */
   readonly isSample: boolean;
 
@@ -67,9 +65,13 @@ export interface MailClient {
   suggestAddresses(accountId: Id, text: string): Promise<EmailAddress[]>;
   getDraft(accountId: Id, draftId: Id): Promise<Draft>;
   saveDraft(draft: Draft): Promise<Id>;
+  /** Something the last save had to do that the writer should know, said once. */
+  draftNotice?(key: string): string | null;
   discardDraft(accountId: Id, draftId: Id): Promise<void>;
   submitDraft(accountId: Id, draftId: Id, holdSeconds: number): Promise<Submission>;
   cancelSubmission(submissionId: Id): Promise<void>;
+  /** Messages the server is still holding, or refused while nobody was watching. */
+  recoverSubmissions(accountId: Id): Promise<Submission[]>;
   /** Settles once the message has left, was refused (`send`), or was cancelled (false). */
   waitForSubmission(submissionId: Id): Promise<boolean>;
 

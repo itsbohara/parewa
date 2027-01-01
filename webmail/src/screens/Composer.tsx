@@ -3,9 +3,9 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { FileIcon } from '../components/Attachments';
 import { Recipients } from '../components/Recipients';
 import { Button, IconButton, Notice } from '../components/ui';
-import { mail, type Account, type Draft, type Id } from '../mail';
+import { mail, SendError, type Account, type Draft, type Id } from '../mail';
 import { closeComposer, composerStore, resizeComposer, sendDraft, type ComposerState } from '../state/composer';
-import { fileSize, isValidEmail } from '../state/format';
+import { fileSize, identityLabel, isValidEmail } from '../state/format';
 import { toMailError, useOnline } from '../state/resource';
 import { attempt } from '../state/threadActions';
 import { showToast } from '../state/toasts';
@@ -35,6 +35,7 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
   const [problem, setProblem] = useState<string | null>(null);
   const [noSubject, setNoSubject] = useState(false);
   const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const savedId = useRef<Id | null>(state.draft.id);
   const savedEdits = useRef(0);
@@ -58,6 +59,8 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
     const run = queue.current.catch(() => {}).then(async () => {
       savedId.current = await mail.saveDraft({ ...draft, id: savedId.current });
       savedEdits.current = wanted;
+      const said = draft.key ? mail.draftNotice?.(draft.key) : null;
+      if (said) setNotice(said);
       return savedId.current;
     });
     queue.current = run;
@@ -66,7 +69,15 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
 
   const autosave = useEffectEvent(() => {
     if (finished.current || edits === savedEdits.current) return;
-    save().then(() => setStatus(`Saved in Drafts at ${clock()}`), () => setStatus('Not saved yet'));
+    save().then(
+      () => setStatus(`Saved in Drafts at ${clock()}`),
+      (error: unknown) => {
+        const failed = toMailError(error);
+        setStatus('Not saved yet');
+        // Offline is said above. Anything else will not fix itself.
+        if (failed.code !== 'offline') setProblem(failed.message);
+      },
+    );
   });
   useEffect(() => {
     if (edits === 0) return;
@@ -80,6 +91,15 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
     void attempt('save the draft', save);
   });
   useEffect(() => () => flush(), []);
+
+  // Leaving the page now would lose the last words typed: the browser asks first.
+  useEffect(() => {
+    const leaving = (event: BeforeUnloadEvent) => {
+      if (!finished.current && edits !== savedEdits.current) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', leaving);
+    return () => window.removeEventListener('beforeunload', leaving);
+  }, [edits]);
 
   // A reply starts with the cursor above the quoted text.
   useEffect(() => {
@@ -124,7 +144,10 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
       closeComposer();
     } catch (error) {
       setSending(false);
-      setProblem(`Not sent. ${toMailError(error).message} ${online ? '' : 'Your text stays here. Send it when you’re back online.'}`);
+      const failed = toMailError(error);
+      // Only what is known: an unconfirmed send is not called "not sent".
+      if (failed.code === 'conflict' || (error instanceof SendError && error.outcome !== 'notSent')) setProblem(failed.message);
+      else setProblem(`Not sent. ${failed.message} ${online ? '' : 'Your text stays here. Send it when you’re back online.'}`);
     }
   };
 
@@ -132,11 +155,12 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
     finished.current = true;
     closeComposer();
     await queue.current.catch(() => {});
-    if (savedId.current) await attempt('discard the draft', () => mail.discardDraft(draft.accountId, savedId.current as Id));
-    showToast({ message: 'Draft discarded' });
+    const saved = savedId.current;
+    if (!saved || (await attempt('discard the draft', () => mail.discardDraft(draft.accountId, saved)))) showToast({ message: 'Draft discarded' });
   };
 
-  const from = accounts.flatMap((account) => account.identities.map((identity) => ({ account, identity })));
+  // A real draft and its files belong to one account, so only its addresses are offered.
+  const from = accounts.filter((account) => mail.isSample || account.id === draft.accountId).flatMap((account) => account.identities.map((identity) => ({ account, identity })));
   const title = draft.subject || (draft.inReplyTo ? 'Reply' : 'New message');
 
   return (
@@ -165,6 +189,7 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
           {!online && <Notice><p>You’re offline. Keep this window open; the draft saves when you’re back.</p></Notice>}
           {draft.sendError && !problem && <Notice tone="danger" title="This message was not sent"><p>{draft.sendError}</p></Notice>}
           {problem && <Notice tone="danger"><p>{problem}</p></Notice>}
+          {notice && <Notice><p>{notice}</p></Notice>}
           {noSubject && <Notice actions={<Button onClick={() => void send(true)}>Send without subject</Button>}><p>This message has no subject.</p></Notice>}
         </div>
         <div className="composer-fields">
@@ -178,7 +203,7 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
                 if (next) change({ identityId: next.identity.id, accountId: next.account.id, text: before ? draft.text.replace(`\n\n${before.identity.signature}`, `\n\n${next.identity.signature}`) : draft.text });
               }}
             >
-              {from.map(({ identity }) => <option key={identity.id} value={identity.id}>{identity.name} ({identity.email})</option>)}
+              {from.map(({ identity }) => <option key={identity.id} value={identity.id}>{identityLabel(identity)}</option>)}
             </select>
             <ChevronDown className="select-arrow" size={14} aria-hidden="true" />
           </div>
@@ -200,8 +225,8 @@ function ComposerWindow({ state, accounts }: { state: ComposerState; accounts: A
         <textarea ref={text} className="composer-text" aria-label="Message" value={draft.text} dir="auto" onChange={(event) => change({ text: event.target.value })} />
         {(draft.attachments.length > 0 || uploads.length > 0) && (
           <ul className="composer-files" aria-label="Attachments">
-            {draft.attachments.map((attachment) => (
-              <li key={attachment.blobId}>
+            {draft.attachments.map((attachment, index) => (
+              <li key={`${index}-${attachment.blobId}`}>
                 <FileIcon attachment={attachment} size={16} /><span className="composer-file-name">{attachment.name}</span><span className="hint">{fileSize(attachment.size)}</span>
                 <IconButton label={`Remove ${attachment.name}`} icon={X} onClick={() => change({ attachments: draft.attachments.filter((item) => item !== attachment) })} />
               </li>

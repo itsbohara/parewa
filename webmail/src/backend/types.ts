@@ -2,7 +2,6 @@ import type { ComponentType } from 'react';
 import type { UnlockDialog } from '../components/Unlock';
 import type { Account } from '../mail';
 import type { Aliases } from '../screens/Aliases';
-import type { Composer } from '../screens/Composer';
 import type { EncryptionSettings } from '../screens/EncryptionSettings';
 import type { Senders } from '../screens/Senders';
 
@@ -16,7 +15,6 @@ export interface Backend {
   parts: {
     Aliases: typeof Aliases;
     Senders: typeof Senders;
-    Composer: typeof Composer;
     UnlockDialog: typeof UnlockDialog;
     EncryptionSettings: typeof EncryptionSettings;
     /** Said where something only pretends to happen. */

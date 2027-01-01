@@ -22,6 +22,7 @@ export function fileSize(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
+export const identityLabel = (identity: { name: string; email: string }) => (identity.name ? `${identity.name} (${identity.email})` : identity.email);
 export const displayName = (address: EmailAddress | undefined) => address?.name || address?.email || 'Unknown sender';
 export const peopleList = (addresses: EmailAddress[]) => addresses.map(displayName).join(', ');
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;

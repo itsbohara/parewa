@@ -169,7 +169,7 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
     if (anyUnread) actions.markRead(ids);
     else if (ids.length > 0) actions.markUnread(ids);
   };
-  const editing: Record<string, () => void> = mail.readOnly ? {} : {
+  const editing: Record<string, () => void> = {
     x: () => {
       const id = cursorId ?? openId;
       if (id) rowActions.toggleSelect(id, false);
@@ -208,7 +208,7 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
     body = (
       <ThreadList
         label={title} threads={threads} total={total} openId={openId} cursorId={cursorId} selected={selected} actions={rowActions}
-        showRecipients={mailbox?.role === 'sent' || (mail.readOnly && isDrafts)} linkFor={(threadId) => href({ ...route, threadId })} onMove={step} onNeed={setLimit}
+        showRecipients={mailbox?.role === 'sent'} linkFor={(threadId) => href({ ...route, threadId })} onMove={step} onNeed={setLimit}
       />
     );
   }
@@ -222,9 +222,9 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
       <section className="list-pane" aria-label={title}>
         <div className="bar list-bar" role={selected.size > 0 ? 'toolbar' : undefined} aria-label={selected.size > 0 ? 'Selected conversations' : undefined} data-bulk={selected.size > 0 || undefined}>
           <IconButton className="open-menu" label="Open menu" icon={MenuIcon} onClick={onOpenMenu} />
-          {!mail.readOnly && <label className="bar-check">
+          <label className="bar-check">
             <input ref={checkbox} type="checkbox" checked={allLoaded} disabled={threads.length === 0} aria-label="Select all shown" onChange={() => setSelected(allLoaded ? nothing : new Set(threads.map((thread) => thread.id)))} />
-          </label>}
+          </label>
           {selected.size > 0 ? (
             <>
               <strong className="bulk-count" aria-live="polite">{selected.size.toLocaleString('en')} selected</strong>
@@ -245,7 +245,7 @@ function MailView({ account, mailboxes, route, onOpenMenu }: Props) {
               {route.name === 'search' && <SearchField query={query} scope="inbox" />}
               {unread > 0 && <span className="bar-count">{unread.toLocaleString('en')}<span className="visually-hidden"> unread</span></span>}
               <span className="gap" />
-              {!mail.readOnly && inTrash && total > 0 && <Button onClick={() => setConfirming('all')}>Empty trash</Button>}
+              {inTrash && total > 0 && <Button onClick={() => setConfirming('all')}>Empty trash</Button>}
               {route.name === 'mailbox' && <IconButton className="bar-search" label="Search" icon={Search} onClick={openPalette} />}
               {canFilter && (
                 <div className="segments" role="group" aria-label="Show">

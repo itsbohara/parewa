@@ -5,6 +5,7 @@ import { Page } from '../components/Page';
 import { ShortcutTable } from '../components/Shortcuts';
 import { Button, Choice, Switch } from '../components/ui';
 import { mail, type Account, type Identity } from '../mail';
+import { identityLabel } from '../state/format';
 import { prefsStore, setPrefs } from '../state/prefs';
 import { href, type SettingsSection } from '../state/router';
 import { switchAccount } from '../state/session';
@@ -24,7 +25,6 @@ function Accounts({ accounts, current }: { accounts: Account[]; current: Account
   return (
     <>
       <p className="hint">Your admin adds accounts and domains on the server.</p>
-      {mail.readOnly && <p className="hint">This version only reads mail. Sending and changing mail are not connected yet.</p>}
       {accounts.map((account) => (
         <section key={account.id} className="account">
           <header>
@@ -41,7 +41,7 @@ function Accounts({ accounts, current }: { accounts: Account[]; current: Account
             ))}
           </ul>
           {account.identities.length > 0 && <h4>Send as</h4>}
-          <ul>{account.identities.map((identity) => <li key={identity.id} className="break">{identity.name} ({identity.email})</li>)}</ul>
+          <ul>{account.identities.map((identity) => <li key={identity.id} className="break">{identityLabel(identity)}</li>)}</ul>
         </section>
       ))}
     </>
@@ -88,7 +88,7 @@ function Section({ section, accounts, current }: { section: SettingsSection; acc
     case 'privacy':
       return (
         <>
-          {mail.readOnly ? <p>Remote images and other remote content are never loaded. HTML formatting is not shown yet.</p> : <>
+          {!backend.parts ? <p>Remote images and other remote content are never loaded. HTML formatting is not shown yet.</p> : <>
           <Switch label="Always load remote images" hint="Senders can use images to see when you open a message. Suspicious mail never loads them." checked={prefs.remoteImages === 'always'} onChange={(on) => setPrefs({ remoteImages: on ? 'always' : 'ask' })} />
           <h3>Senders whose images always load</h3>
           {prefs.trustedSenders.length === 0 ? <p className="hint">None yet. Choose “Always for this sender” in a message to add one.</p> : (
@@ -98,7 +98,7 @@ function Section({ section, accounts, current }: { section: SettingsSection; acc
           )}
           </>}
           <h3>Who can read your mail</h3>
-          <p>The person who runs your server can read stored mail, and the outgoing relay handles every message you send.{!mail.readOnly && <> <a href={href({ name: 'settings', section: 'encryption' })}>Encryption</a> narrows this for new mail, within limits.</>}</p>
+          <p>The person who runs your server can read stored mail, and the outgoing relay handles every message you send.{backend.parts && <> <a href={href({ name: 'settings', section: 'encryption' })}>Encryption</a> narrows this for new mail, within limits.</>}</p>
         </>
       );
     case 'encryption':
@@ -114,7 +114,7 @@ function Section({ section, accounts, current }: { section: SettingsSection; acc
 }
 
 export function Settings({ accounts, account, section, onOpenMenu }: { accounts: Account[]; account: Account; section: SettingsSection | null; onOpenMenu: () => void }) {
-  const available = sections.filter(({ id }) => !mail.readOnly || (id !== 'writing' && id !== 'encryption'));
+  const available = sections.filter(({ id }) => backend.parts || id !== 'encryption');
   const shown = available.find(({ id }) => id === section)?.id ?? 'accounts';
   return (
     <Page title="Settings" onOpenMenu={onOpenMenu}>

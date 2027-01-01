@@ -1,6 +1,7 @@
 import type { MailClient } from '../client';
 import {
   MailError,
+  SendError,
   type Alias,
   type Email,
   type EmailFilter,
@@ -237,7 +238,7 @@ export function createMockMail(options: { latency: number }): { client: MailClie
         : 'The outgoing mail relay refused the message (mock error 554).';
       update(submission.accountId, isDraft, () => ({ mailboxIds: { drafts: true }, sendError: message }));
       changed();
-      submission.fail(new MailError('send', message));
+      submission.fail(new SendError('notSent', message));
       return;
     }
     update(submission.accountId, isDraft, () => ({
@@ -248,7 +249,6 @@ export function createMockMail(options: { latency: number }): { client: MailClie
   }
 
   const client: MailClient = {
-    readOnly: false,
     isSample: true,
 
     subscribe(listener) {
@@ -453,6 +453,7 @@ export function createMockMail(options: { latency: number }): { client: MailClie
       changed();
       submission.settle(false);
     },
+    recoverSubmissions: async () => [],
     waitForSubmission: (submissionId) => submissions.get(submissionId)?.done ?? Promise.resolve(true),
 
     getSubscriptions: (accountId) =>
