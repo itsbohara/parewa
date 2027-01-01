@@ -1,5 +1,7 @@
-import { HardDrive, KeyRound, Lock, PenLine, WifiOff } from 'lucide-react';
-import { useState } from 'react';
+import { SquarePen } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Divider } from './components/Divider';
+import { Palette } from './components/Palette';
 import { Drawer, Sidebar } from './components/Sidebar';
 import { ShortcutsDialog } from './components/Shortcuts';
 import { StateSwitcher } from './components/StateSwitcher';
@@ -15,6 +17,9 @@ import { Settings } from './screens/Settings';
 import { SignIn } from './screens/SignIn';
 import { closeComposer, composerStore, newDraft, openComposer } from './state/composer';
 import { useHotkeys } from './state/hotkeys';
+import { openPalette, paletteStore } from './state/palette';
+import { paneStyle } from './state/panes';
+import { prefsStore } from './state/prefs';
 import { useOnline, useResource } from './state/resource';
 import { navigate, useRoute } from './state/router';
 import { endSession, sessionStore, startSession } from './state/session';
@@ -46,13 +51,13 @@ function Banners({ account }: { account: Account }) {
   return (
     <div className="banners">
       <div role="status">
-        {!online && <p className="banner" data-tone="warning"><WifiOff size={16} aria-hidden="true" /><span>You’re offline. You can read mail you’ve already opened.</span></p>}
+        {!online && <p className="banner">You’re offline. You can read mail you’ve already opened.</p>}
         {quota.data && quota.data.used / quota.data.hardLimit > 0.9 && (
-          <p className="banner" data-tone="warning"><HardDrive size={16} aria-hidden="true" /><span>Storage is nearly full. When it runs out, new mail can’t be delivered. Delete large messages and empty the trash.</span></p>
+          <p className="banner">Storage is nearly full. When it runs out, new mail can’t be delivered.</p>
         )}
       </div>
       {encryption.data?.status === 'locked' && (
-        <div className="banner"><Lock size={16} aria-hidden="true" /><span>Your encrypted mail is locked.</span><button type="button" onClick={() => setUnlocking(true)}><KeyRound size={14} aria-hidden="true" />Unlock</button></div>
+        <div className="banner">Your encrypted mail is locked.<button type="button" className="text-button" onClick={() => setUnlocking(true)}>Unlock</button></div>
       )}
       {unlocking && <UnlockDialog accountId={account.id} onClose={() => setUnlocking(false)} />}
     </div>
@@ -67,9 +72,21 @@ function Shell({ accounts }: { accounts: Account[] }) {
   const mailboxes = useResource(`mailboxes/${account.id}`, () => mail.getMailboxes(account.id));
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
+  const palette = paletteStore.use();
+  const { sidebarWidth } = prefsStore.use();
   const write = () => openComposer(newDraft(account));
 
-  useHotkeys({ c: write, z: runLatestUndo, '?': () => setHelp(true) });
+  useHotkeys({ c: write, z: runLatestUndo, '/': openPalette, '?': () => setHelp(true) });
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      openPalette();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const signOut = () => {
     closeComposer();
@@ -82,8 +99,9 @@ function Shell({ accounts }: { accounts: Account[] }) {
   const reading = (route.name === 'mailbox' || route.name === 'search') && route.threadId !== null;
 
   return (
-    <div className="shell" data-reading={reading || undefined}>
+    <div className="shell" data-reading={reading || undefined} style={paneStyle('sidebar', sidebarWidth)}>
       <Sidebar {...sidebar} />
+      <Divider pane="sidebar" label="Resize sidebar" />
       <main className="main">
         <Banners key={account.id} account={account} />
         {(route.name === 'mailbox' || route.name === 'search') && <MailScreen account={account} mailboxes={mailboxes.data ?? []} route={route} onOpenMenu={openMenu} />}
@@ -91,8 +109,9 @@ function Shell({ accounts }: { accounts: Account[] }) {
         {route.name === 'aliases' && <Aliases key={account.id} account={account} onOpenMenu={openMenu} />}
         {route.name === 'settings' && <Settings accounts={accounts} account={account} section={route.section} onOpenMenu={openMenu} />}
       </main>
-      {!composer && <button type="button" className="fab" aria-label="New message" onClick={write}><PenLine size={22} aria-hidden="true" /></button>}
+      {!composer && <button type="button" className="fab" aria-label="Compose" onClick={write}><SquarePen size={20} aria-hidden="true" /></button>}
       {menu && <Drawer {...sidebar} onClose={() => setMenu(false)} />}
+      {palette && <Palette mailboxes={mailboxes.data ?? []} onCompose={write} onShortcuts={() => setHelp(true)} onSignOut={signOut} />}
       {help && <ShortcutsDialog onClose={() => setHelp(false)} />}
       <Composer accounts={accounts} />
     </div>

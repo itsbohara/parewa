@@ -1,4 +1,4 @@
-import { ChevronDown, CloudOff, RotateCw, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, X, type LucideIcon } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -19,7 +19,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 export function Button({ variant = 'secondary', icon: Icon, children, className = '', type = 'button', ...rest }: ButtonProps) {
   return (
     <button type={type} className={`button button-${variant} ${className}`} {...rest}>
-      {Icon && <Icon size={17} aria-hidden="true" />}
+      {Icon && <Icon size={15} aria-hidden="true" />}
       {children}
     </button>
   );
@@ -30,22 +30,15 @@ type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { label: string
 export function IconButton({ label, icon: Icon, shortcut, filled, className = '', ...rest }: IconButtonProps) {
   return (
     <button type="button" className={`icon-button ${className}`} aria-label={label} title={shortcut ? `${label} (${shortcut})` : label} {...rest}>
-      <Icon size={18} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} />
+      <Icon size={16} aria-hidden="true" fill={filled ? 'currentColor' : 'none'} />
     </button>
   );
 }
 
-export function Avatar({ address, size = 36 }: { address: EmailAddress | undefined; size?: number }) {
-  const name = displayName(address);
-  const words = name.replace(/[^\p{L}\p{M}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean);
-  const first = (word: string | undefined) => (word ? ([...new Intl.Segmenter().segment(word)][0]?.segment ?? '') : '');
-  const initials = `${first(words[0])}${words.length > 1 ? first(words.at(-1)) : ''}`.toUpperCase();
-  const tone = [...(address?.email ?? name)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 6;
-  return (
-    <span className="avatar" data-tone={tone} style={{ width: size, height: size, fontSize: size * 0.37 }} aria-hidden="true">
-      {initials || '?'}
-    </span>
-  );
+export function Avatar({ address, size = 28 }: { address: EmailAddress | undefined; size?: number }) {
+  const letters = displayName(address).replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+  const initial = [...new Intl.Segmenter().segment(letters)][0]?.segment.toUpperCase();
+  return <span className="avatar" style={{ width: size, height: size }} aria-hidden="true">{initial ?? '?'}</span>;
 }
 
 interface DialogProps {
@@ -114,7 +107,8 @@ export interface MenuItem {
   onSelect: () => void;
   checked?: boolean;
   detail?: string;
-  danger?: boolean;
+  /** Draws a line above this item. */
+  separated?: boolean;
 }
 
 interface MenuProps {
@@ -133,7 +127,6 @@ export function Menu({ label, items, trigger, icon: Icon, className, align = 'st
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const radio = items.some((item) => item.checked !== undefined);
 
   useEffect(() => {
     if (!open) return;
@@ -168,17 +161,17 @@ export function Menu({ label, items, trigger, icon: Icon, className, align = 'st
         type="button" ref={button} className={className ?? 'icon-button'} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
         aria-label={label} title={label} onClick={() => setOpen(!open)}
       >
-        {trigger ?? (Icon ? <Icon size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />)}
+        {trigger ?? (Icon ? <Icon size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />)}
       </button>
       {open && (
         <div ref={list} role="menu" tabIndex={-1} aria-label={label} className="menu-list" data-align={align} data-side={side} onKeyDown={onKeyDown}>
           {items.map((item) => (
             <button
-              key={item.label} type="button" tabIndex={-1} className="menu-item" data-danger={item.danger || undefined}
-              role={radio ? 'menuitemradio' : 'menuitem'} aria-checked={radio ? Boolean(item.checked) : undefined}
+              key={item.label} type="button" tabIndex={-1} className="menu-item" data-separated={item.separated || undefined}
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked}
               onClick={() => { close(); item.onSelect(); }}
             >
-              {item.icon && <item.icon size={17} aria-hidden="true" />}
+              {item.icon && <item.icon size={16} aria-hidden="true" />}
               <span className="menu-label">
                 {item.label}
                 {item.detail && <small>{item.detail}</small>}
@@ -194,7 +187,7 @@ export function Menu({ label, items, trigger, icon: Icon, className, align = 'st
 export function Switch({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
   const id = useId();
   return (
-    <div className="switch-row">
+    <div className="setting">
       <div>
         <label htmlFor={id}>{label}</label>
         {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
@@ -204,27 +197,29 @@ export function Switch({ label, hint, checked, onChange }: { label: string; hint
   );
 }
 
-export function Choice<T extends string | number>({ legend, value, options, onChange, hideLegend }: { legend: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; hideLegend?: boolean }) {
-  const name = useId();
+export function Choice<T extends string | number>({ legend, hint, value, options, onChange }: { legend: string; hint?: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+  const id = useId();
   return (
-    <fieldset className="choice">
-      <legend className={hideLegend ? 'visually-hidden' : undefined}>{legend}</legend>
-      <div className="choice-options">
+    <div className="setting">
+      <div>
+        <span id={id} className="setting-name">{legend}</span>
+        {hint && <p id={`${id}-hint`} className="hint">{hint}</p>}
+      </div>
+      <div className="segments" role="radiogroup" aria-labelledby={id} aria-describedby={hint ? `${id}-hint` : undefined}>
         {options.map((option) => (
           <label key={option.value}>
-            <input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />
+            <input type="radio" name={id} checked={option.value === value} onChange={() => onChange(option.value)} />
             <span>{option.label}</span>
           </label>
         ))}
       </div>
-    </fieldset>
+    </div>
   );
 }
 
-export function EmptyState({ icon: Icon, title, children, action }: { icon: LucideIcon; title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty-state">
-      <span className="empty-icon"><Icon size={24} strokeWidth={1.6} aria-hidden="true" /></span>
       <h2>{title}</h2>
       {children && <p>{children}</p>}
       {action}
@@ -235,17 +230,16 @@ export function EmptyState({ icon: Icon, title, children, action }: { icon: Luci
 export function ErrorState({ what, error, onRetry }: { what: string; error: MailError; onRetry: () => void }) {
   return (
     <div role="alert">
-      <EmptyState icon={CloudOff} title={error.code === 'offline' ? 'Not available offline' : `Couldn’t load ${what}`} action={<Button icon={RotateCw} onClick={onRetry}>Try again</Button>}>
+      <EmptyState title={error.code === 'offline' ? 'Not available offline' : `Couldn’t load ${what}`} action={<Button onClick={onRetry}>Try again</Button>}>
         {error.message}
       </EmptyState>
     </div>
   );
 }
 
-export function Notice({ tone = 'info', icon: Icon, title, children, actions }: { tone?: 'info' | 'warning' | 'danger'; icon: LucideIcon; title?: string; children?: ReactNode; actions?: ReactNode }) {
+export function Notice({ tone = 'info', title, children, actions }: { tone?: 'info' | 'danger'; title?: string; children?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="notice" data-tone={tone}>
-      <Icon size={18} aria-hidden="true" />
       <div className="notice-text">
         {title && <strong>{title}</strong>}
         {children}

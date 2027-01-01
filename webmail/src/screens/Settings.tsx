@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, CircleCheck, ImageOff, Keyboard, Lock, Palette, PenLine, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Page } from '../components/Page';
 import { ShortcutTable } from '../components/Shortcuts';
@@ -11,35 +11,35 @@ import { attempt } from '../state/threadActions';
 import { showToast } from '../state/toasts';
 import { EncryptionSettings } from './EncryptionSettings';
 
-const sections: { id: SettingsSection; label: string; icon: LucideIcon }[] = [
-  { id: 'accounts', label: 'Accounts and domains', icon: Users },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'writing', label: 'Writing and sending', icon: PenLine },
-  { id: 'privacy', label: 'Privacy', icon: ImageOff },
-  { id: 'encryption', label: 'Encryption', icon: Lock },
-  { id: 'shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
+const sections: { id: SettingsSection; label: string }[] = [
+  { id: 'accounts', label: 'Accounts and domains' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'writing', label: 'Writing and sending' },
+  { id: 'privacy', label: 'Privacy' },
+  { id: 'encryption', label: 'Encryption' },
+  { id: 'shortcuts', label: 'Keyboard shortcuts' },
 ];
 
 function Accounts({ accounts, current }: { accounts: Account[]; current: Account }) {
   return (
     <>
-      <p>One sign-in opens every mailbox you’ve been given. Your admin adds accounts and domains on the server.</p>
+      <p className="hint">Your admin adds accounts and domains on the server.</p>
       {accounts.map((account) => (
-        <section key={account.id} className="account-card">
+        <section key={account.id} className="account">
           <header>
             <div><h3>{account.name}</h3><p className="hint break">{account.email}</p></div>
-            {account.id === current.id ? <span className="tag">Open now</span> : <Button aria-label={`Switch to ${account.name}`} onClick={() => switchAccount(account.id)}>Switch</Button>}
+            {account.id === current.id ? <span className="hint">Open now</span> : <Button aria-label={`Switch to ${account.name}`} onClick={() => switchAccount(account.id)}>Switch</Button>}
           </header>
           <h4>Domains</h4>
           <ul>
             {account.domains.map((domain) => (
               <li key={domain.name} className="domain" data-status={domain.status}>
-                {domain.status === 'working' ? <CircleCheck size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
-                <div><strong className="break">{domain.name}</strong><p className="hint">{domain.note ?? 'Mail records are in place.'}</p></div>
+                <span className="break">{domain.name}</span><span className="hint">{domain.status === 'working' ? 'Working' : 'Needs attention'}</span>
+                {domain.note && <p className="hint">{domain.note}</p>}
               </li>
             ))}
           </ul>
-          <h4>Addresses you can send from</h4>
+          <h4>Send as</h4>
           <ul>{account.identities.map((identity) => <li key={identity.id} className="break">{identity.name} ({identity.email})</li>)}</ul>
         </section>
       ))}
@@ -80,15 +80,14 @@ function Section({ section, accounts, current }: { section: SettingsSection; acc
     case 'writing':
       return (
         <>
-          <Choice legend="Time to undo sending" value={prefs.undoSeconds} onChange={(undoSeconds) => setPrefs({ undoSeconds })} options={[5, 10, 20, 30].map((value) => ({ value, label: `${value} seconds` }))} />
-          <p className="hint">The server holds the message for this long before it leaves.</p>
+          <Choice legend="Undo send" hint="The server holds the message for this long before it leaves." value={prefs.undoSeconds} onChange={(undoSeconds) => setPrefs({ undoSeconds })} options={[5, 10, 20, 30].map((value) => ({ value, label: `${value} s` }))} />
           {current.identities.map((identity) => <SignatureForm key={identity.id} account={current} identity={identity} />)}
         </>
       );
     case 'privacy':
       return (
         <>
-          <Switch label="Always load remote images" hint="Off is safer. Senders can use images to see when you open a message. Suspicious mail never loads them." checked={prefs.remoteImages === 'always'} onChange={(on) => setPrefs({ remoteImages: on ? 'always' : 'ask' })} />
+          <Switch label="Always load remote images" hint="Senders can use images to see when you open a message. Suspicious mail never loads them." checked={prefs.remoteImages === 'always'} onChange={(on) => setPrefs({ remoteImages: on ? 'always' : 'ask' })} />
           <h3>Senders whose images always load</h3>
           {prefs.trustedSenders.length === 0 ? <p className="hint">None yet. Choose “Always for this sender” in a message to add one.</p> : (
             <ul className="plain-rows">
@@ -118,12 +117,12 @@ export function Settings({ accounts, account, section, onOpenMenu }: { accounts:
       {/* On a phone the list and the section are separate screens. */}
       <div className="settings" data-section={section ?? undefined}>
         <nav aria-label="Settings">
-          {sections.map(({ id, label, icon: Icon }) => (
-            <a key={id} href={href({ name: 'settings', section: id })} aria-current={id === shown ? 'page' : undefined}><Icon size={18} aria-hidden="true" />{label}</a>
+          {sections.map(({ id, label }) => (
+            <a key={id} href={href({ name: 'settings', section: id })} aria-current={id === shown ? 'page' : undefined}>{label}</a>
           ))}
         </nav>
         <section className="settings-section" aria-labelledby="settings-title">
-          <a className="settings-back" href={href({ name: 'settings', section: null })}><ArrowLeft size={16} aria-hidden="true" />All settings</a>
+          <a className="settings-back" href={href({ name: 'settings', section: null })}><ArrowLeft size={14} aria-hidden="true" />All settings</a>
           <h2 id="settings-title">{sections.find((item) => item.id === shown)?.label}</h2>
           <Section section={shown} accounts={accounts} current={account} />
         </section>

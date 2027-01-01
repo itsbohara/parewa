@@ -1,4 +1,3 @@
-import { Copy, Download, KeyRound, Lock, LockOpen, ShieldQuestion, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MockCryptoNote, UnlockDialog } from '../components/Unlock';
 import { Button, ConfirmDialog, Dialog, ErrorState, Loading, Notice } from '../components/ui';
@@ -108,11 +107,11 @@ function SetupDialog({ account, onClose }: { account: Account; onClose: () => vo
           <p>If you forget the passphrase, this key is the only other way to open your encrypted mail. It is shown once.</p>
           <code className="recovery-key">{recoveryKey}</code>
           <div className="button-row">
-            <Button icon={Copy} onClick={() => void navigator.clipboard.writeText(recoveryKey ?? '').then(() => showToast({ message: 'Recovery key copied' }), () => setError('Your browser blocked copying. Write the key down instead.'))}>Copy</Button>
-            <Button icon={Download} onClick={download}>Download</Button>
+            <Button onClick={() => void navigator.clipboard.writeText(recoveryKey ?? '').then(() => showToast({ message: 'Recovery key copied' }), () => setError('Your browser blocked copying. Write the key down instead.'))}>Copy</Button>
+            <Button onClick={download}>Download</Button>
           </div>
           {alert}
-          <Notice tone="warning" icon={TriangleAlert} title="Lose both and the mail is gone"><p>Without the passphrase or this key, encrypted messages can’t be opened again. Your admin can’t reset it. Keep the key outside this mailbox.</p></Notice>
+          <Notice tone="danger" title="Lose both and the mail is gone"><p>Without the passphrase or this key, encrypted messages can’t be opened again. Your admin can’t reset it. Keep the key outside this mailbox.</p></Notice>
           <label className="check"><input type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} />I saved the recovery key somewhere safe</label>
         </>
       )}
@@ -137,21 +136,20 @@ export function EncryptionSettings({ account }: { account: Account }) {
   const { status, encryptNewMail } = encryption.data;
   return (
     <>
-      <p>With encryption on, new mail for {account.email} is stored encrypted and you unlock it with a passphrase. It is optional, and has limits.</p>
-      <div className="status-card">
-        {status === 'unlocked' ? <LockOpen size={22} aria-hidden="true" /> : status === 'locked' ? <Lock size={22} aria-hidden="true" /> : <ShieldQuestion size={22} aria-hidden="true" />}
+      <p className="hint">With encryption on, new mail for {account.email} is stored encrypted and you unlock it with a passphrase. It is optional, and has limits.</p>
+      <div className="setting">
         <div>
           <h3>{status === 'off' ? 'Encryption is off' : status === 'locked' ? 'On, and locked in this tab' : 'On, and unlocked in this tab'}</h3>
           <p className="hint">{status === 'off' ? 'Standard privacy: the person who runs your server can read stored mail.' : encryptNewMail ? 'New mail is stored encrypted.' : 'New mail is no longer encrypted. Older encrypted mail still needs your key.'}</p>
         </div>
         {status === 'off' && <Button variant="primary" onClick={() => setDialog('setup')}>Set up encryption</Button>}
-        {status === 'locked' && <Button variant="primary" icon={KeyRound} onClick={() => setDialog('unlock')}>Unlock</Button>}
-        {status === 'unlocked' && <Button icon={Lock} onClick={() => void attempt('lock the mailbox', () => mail.lock(account.id))}>Lock now</Button>}
+        {status === 'locked' && <Button variant="primary" onClick={() => setDialog('unlock')}>Unlock</Button>}
+        {status === 'unlocked' && <Button onClick={() => void attempt('lock the mailbox', () => mail.lock(account.id))}>Lock now</Button>}
       </div>
       {status !== 'off' && (
         <div className="button-row">
           {encryptNewMail && <Button onClick={() => setDialog('stop')}>Stop encrypting new mail</Button>}
-          <Button variant="quiet" onClick={() => setDialog('lost')}>I lost my key</Button>
+          <Button onClick={() => setDialog('lost')}>I lost my key</Button>
         </div>
       )}
       <Limits />

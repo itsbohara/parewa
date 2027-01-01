@@ -1,4 +1,4 @@
-import { FlaskConical, RotateCcw, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { mail, mockControls } from '../mail';
 import { defaultScenario, formatScenario, type EncryptionScenario, type ListState, type Scenario } from '../mail/mock/scenario';
@@ -35,8 +35,13 @@ const places: { label: string; route: Route }[] = [
   { label: 'Accounts and domains', route: { name: 'settings', section: 'accounts' } },
 ];
 
-/** Always-visible strip that names the prototype and opens the list of mock conditions. */
-export function StateSwitcher() {
+/** For development, or when the address asks for a state. A plain build shows nothing. */
+const enabled = import.meta.env.DEV || import.meta.env.VITE_MOCK_STATES === '1' || new URLSearchParams(window.location.search).has('state');
+
+export const StateSwitcher = () => (enabled ? <Switcher /> : null);
+
+/** Small corner button, also Ctrl+Shift+Period, that opens the list of mock conditions. */
+function Switcher() {
   const [shown, setShown] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -47,6 +52,16 @@ export function StateSwitcher() {
   useEffect(() => {
     if (shown) panel.current?.focus();
   }, [shown]);
+
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!event.ctrlKey || !event.shiftKey || event.code !== 'Period') return;
+      event.preventDefault();
+      setShown((open) => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const close = () => {
     setShown(false);
@@ -65,31 +80,28 @@ export function StateSwitcher() {
     if (!signedIn) sessionStore.set({ signedIn: true, accountId: 'family' });
     else sessionStore.set((session) => ({ ...session, accountId: 'family' }));
     navigate(route);
-    if (window.matchMedia('(max-width: 1099px)').matches) setShown(false);
+    if (window.matchMedia('(max-width: 699px)').matches) setShown(false);
   };
 
   return (
     <>
-      <aside className="proto-strip" aria-label="Prototype">
-        <p>Prototype<span>: sample mail only, nothing is sent</span></p>
-        <button ref={button} type="button" aria-expanded={shown} onClick={() => (shown ? close() : setShown(true))}>
-          <FlaskConical size={14} aria-hidden="true" />States{active > 0 && <span className="proto-count">{active} on</span>}
-        </button>
-      </aside>
+      <button ref={button} type="button" className="states-button" aria-expanded={shown} title="Mock states (Ctrl+Shift+.)" onClick={() => (shown ? close() : setShown(true))}>
+        Mock{active > 0 && ` ${active}`}<span className="visually-hidden"> states{active > 0 && ' on'}</span>
+      </button>
       {shown && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-        <div ref={panel} tabIndex={-1} role="dialog" aria-label="Prototype states" className="proto-panel" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
-          <header><h2>Prototype states</h2><IconButton label="Close states" icon={X} onClick={close} /></header>
+        <div ref={panel} tabIndex={-1} role="dialog" aria-label="Mock states" className="states-panel" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
+          <header><h2>Mock states</h2><IconButton label="Close states" icon={X} onClick={close} /></header>
           <Choice legend="Mail lists" value={scenario.list} options={lists} onChange={(list) => set({ list })} />
           <Choice legend="Encrypted mailbox (mock)" value={scenario.encryption} options={locks} onChange={(encryption) => set({ encryption })} />
           <div>{flags.map(({ key, label, hint }) => <Switch key={key} label={label} hint={hint} checked={scenario[key]} onChange={(on) => set({ [key]: on })} />)}</div>
           <section>
             <h3>Go to</h3>
-            <div className="proto-places">
-              <button type="button" className="filter-toggle" onClick={endSession}>Sign-in</button>
-              {places.map(({ label, route }) => <button key={label} type="button" className="filter-toggle" onClick={() => visit(route)}>{label}</button>)}
+            <div className="states-places">
+              <button type="button" className="button button-secondary" onClick={endSession}>Sign-in</button>
+              {places.map(({ label, route }) => <button key={label} type="button" className="button button-secondary" onClick={() => visit(route)}>{label}</button>)}
               <button
-                type="button" className="filter-toggle"
+                type="button" className="button button-secondary"
                 onClick={() => {
                   visit(open('inbox'));
                   void mail.getAccounts().then(([account]) => {
@@ -103,7 +115,7 @@ export function StateSwitcher() {
               </button>
             </div>
           </section>
-          <Button icon={RotateCcw} onClick={() => apply(() => mockControls.reset(defaultScenario))}>Reset sample data and states</Button>
+          <Button onClick={() => apply(() => mockControls.reset(defaultScenario))}>Reset sample data and states</Button>
         </div>
       )}
     </>

@@ -3,14 +3,14 @@ import type { Attachment, EmailAddress } from '../mail';
 const DAY = 86_400_000;
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
-/** Time today, weekday this week, then a date. */
+/** Time today, weekday this week, then a date. The year appears once it could be unclear. */
 export function shortDate(iso: string, now = new Date()): string {
   const date = new Date(iso);
   const days = Math.round((startOfDay(now) - startOfDay(date)) / DAY);
   if (days <= 0) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
   if (days < 7) return date.toLocaleDateString([], { weekday: 'short' });
-  if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
-  return date.toLocaleDateString([], { day: 'numeric', month: 'short', year: '2-digit' });
+  if (days < 180) return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export const longDate = (iso: string) =>

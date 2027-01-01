@@ -1,6 +1,6 @@
 import type { Account, Alias, Attachment, Email, EmailAddress, Id, Subscription } from '../types';
 
-/** Invented people and companies. Every domain uses the reserved `.example` ending. */
+/** Invented people and companies. Every domain is example.com or uses the reserved `.example` ending. */
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -23,11 +23,11 @@ export interface AccountData {
 
 const person = (name: string, email: string): EmailAddress => ({ name, email });
 
-const maya = person('Maya Tamang', 'maya@tamang.example');
-const mayaTea = person('Maya Tamang', 'maya@himalleaf.example');
-const asha = person('Asha Tamang', 'asha@tamang.example');
-const bikash = person('Bikash Tamang', 'bikash@tamang.example');
-const aama = person('आमा', 'aama@tamang.example');
+const me = person('Mahesh', 'mahesh@example.com');
+const meAtWork = person('Mahesh', 'mahesh@himalleaf.example');
+const asha = person('Asha', 'asha@example.com');
+const bikash = person('Bikash', 'bikash@example.com');
+const aama = person('आमा', 'aama@example.com');
 const jonas = person('Jonas Weber', 'jonas@weber-studio.example');
 const priya = person('Priya Nair', 'priya.nair@openfields.example');
 const school = person('Banyan Tree School', 'office@banyantree.example');
@@ -130,39 +130,39 @@ function newsletter({ tint, brand, title, intro, image, items }: Issue): string 
 function personal(now: number): AccountData {
   const seeds: Seed[] = [
     {
-      id: 'tihar-1', threadId: 'tihar', from: asha, ago: 2 * DAY + 5 * HOUR, box: 'inbox', to: [maya, bikash],
+      id: 'tihar-1', threadId: 'tihar', from: asha, ago: 2 * DAY + 5 * HOUR, box: 'inbox', to: [me, bikash],
       subject: 'New Year lunch at Aama’s',
       textBody: 'Hi both,\n\nAama wants everyone at the house for lunch on Saturday. She says one o’clock, which means the momo will be ready at two.\n\nCan you each say what you’re bringing? I have the drinks.\n\nAsha',
     },
     {
-      id: 'tihar-2', threadId: 'tihar', from: maya, ago: 2 * DAY + 2 * HOUR, box: 'sent', to: [asha], cc: [bikash],
+      id: 'tihar-2', threadId: 'tihar', from: me, ago: 2 * DAY + 2 * HOUR, box: 'sent', to: [asha], cc: [bikash],
       subject: 'Re: New Year lunch at Aama’s',
-      textBody: 'I’ll bring the achar and a big flask of tea. Do we need chairs?\n\nMaya\n\nOn Tuesday, Asha Tamang wrote:\n> Aama wants everyone at the house for lunch on Saturday.\n> Can you each say what you’re bringing?',
+      textBody: 'I’ll bring the achar and a big flask of tea. Do we need chairs?\n\nMahesh\n\nOn Tuesday, Asha wrote:\n> Aama wants everyone at the house for lunch on Saturday.\n> Can you each say what you’re bringing?',
     },
     {
-      id: 'tihar-3', threadId: 'tihar', from: bikash, ago: 38 * MINUTE, box: 'inbox', to: [maya, asha], unread: true, starred: true,
+      id: 'tihar-3', threadId: 'tihar', from: bikash, ago: 38 * MINUTE, box: 'inbox', to: [me, asha], unread: true, starred: true,
       subject: 'Re: New Year lunch at Aama’s',
-      textBody: 'We have six chairs and there are nine of us, so yes please.\n\nI found the photos from last year too, the one with the goat is in there. The plan for who picks up whom is in the PDF.\n\nBikash\n\nOn Wednesday, Maya Tamang wrote:\n> I’ll bring the achar and a big flask of tea. Do we need chairs?',
+      textBody: 'We have six chairs and there are nine of us, so yes please.\n\nI found the photos from last year too, the one with the goat is in there. The plan for who picks up whom is in the PDF.\n\nBikash\n\nOn Wednesday, Mahesh wrote:\n> I’ll bring the achar and a big flask of tea. Do we need chairs?',
       attachments: [file('last-year-01.jpg', 'image/jpeg', 2_411_000), file('last-year-goat.jpg', 'image/jpeg', 3_120_400), file('pickup-plan.pdf', 'application/pdf', 84_200)],
     },
     {
       id: 'jonas', from: jonas, ago: 3 * HOUR, box: 'inbox', unread: true,
       subject: 'Second round of the label sketches',
-      textBody: 'Hi Maya,\n\nI took your notes and dropped the mountain. The leaf now carries the whole label, and the batch number has its own line so you can stamp it by hand.\n\nTwo questions before I draw the final version:\n\n1. Is the tin round or square?\n2. Do you want the Nepali name above or below the English one?\n\nNo rush, I’m back at my desk on Monday.\n\nJonas',
+      textBody: 'Hi Mahesh,\n\nI took your notes and dropped the mountain. The leaf now carries the whole label, and the batch number has its own line so you can stamp it by hand.\n\nTwo questions before I draw the final version:\n\n1. Is the tin round or square?\n2. Do you want the Nepali name above or below the English one?\n\nNo rush, I’m back at my desk on Monday.\n\nJonas',
       attachments: [file('labels-round-2.pdf', 'application/pdf', 5_830_000)],
     },
     {
       id: 'phish', from: person('Parewa Mail Support', 'security@parewa-verify.example'), ago: 5 * HOUR, box: 'inbox', unread: true,
       subject: 'Your mailbox will be closed today',
-      htmlBody: '<div style="max-width:540px;margin:0 auto;font-size:16px;line-height:1.6;color:#22292f"><img src="https://images.parewa-mock.example/fake-logo" alt="" width="540" height="90" style="width:100%;height:auto"><h1 style="font-size:23px">Confirm your password</h1><p>Dear user, we noticed a problem with your mailbox. If you do not confirm your password within 2 hours, all messages will be deleted.</p><p><a href="https://parewa-verify.example/login?u=maya" style="display:inline-block;padding:12px 20px;background:#b3261e;color:#fff;border-radius:6px;text-decoration:none">https://mail.tamang.example/confirm</a></p><p>Mail Support Team</p></div>',
+      htmlBody: '<div style="max-width:540px;margin:0 auto;font-size:16px;line-height:1.6;color:#22292f"><img src="https://images.parewa-mock.example/fake-logo" alt="" width="540" height="90" style="width:100%;height:auto"><h1 style="font-size:23px">Confirm your password</h1><p>Dear user, we noticed a problem with your mailbox. If you do not confirm your password within 2 hours, all messages will be deleted.</p><p><a href="https://parewa-verify.example/login?u=mahesh" style="display:inline-block;padding:12px 20px;background:#b3261e;color:#fff;border-radius:6px;text-decoration:none">https://mail.example.com/confirm</a></p><p>Mail Support Team</p></div>',
       checks: { spf: 'pass', dkim: 'none', dmarc: 'fail' },
-      warning: { kind: 'phishing', reasons: ['The link text shows mail.tamang.example, but it opens parewa-verify.example.', 'The sender’s domain failed its DMARC check.', 'It asks for your password. Your mail admin will never ask for it by email.'] },
+      warning: { kind: 'phishing', reasons: ['The link text shows mail.example.com, but it opens parewa-verify.example.', 'The sender’s domain failed its DMARC check.', 'It asks for your password. Your mail admin will never ask for it by email.'] },
       attachments: [file('account-statement.pdf.exe', 'application/x-msdownload', 412_000)],
     },
     {
       id: 'aama', from: aama, ago: 9 * HOUR, box: 'inbox', starred: true,
       subject: 'शनिबार खाजा',
-      textBody: 'मैयाँ,\n\nशनिबार एक बजे घर आउनू। अचार नबिर्सिनू है।\n\nबाटोमा चिसो होला, न्यानो लुगा लगाउनू।\n\nआमा',
+      textBody: 'बाबु,\n\nशनिबार एक बजे घर आउनू। अचार नबिर्सिनू है।\n\nबाटोमा चिसो होला, न्यानो लुगा लगाउनू।\n\nआमा',
     },
     {
       id: 'school', from: school, ago: 26 * HOUR, box: 'inbox', unread: true,
@@ -178,12 +178,12 @@ function personal(now: number): AccountData {
     {
       id: 'priya-1', threadId: 'priya', from: priya, ago: 3 * DAY + 3 * HOUR, box: 'inbox',
       subject: 'Seed library: could you host the February swap?',
-      textBody: 'Hello Maya,\n\nWe are looking for a place for the February seed swap, about twenty people for two hours. Would your courtyard work again?\n\nWe bring tables and take everything away with us.\n\nPriya',
+      textBody: 'Hello Mahesh,\n\nWe are looking for a place for the February seed swap, about twenty people for two hours. Would your courtyard work again?\n\nWe bring tables and take everything away with us.\n\nPriya',
     },
     {
-      id: 'priya-2', threadId: 'priya', from: maya, ago: 3 * DAY, box: 'sent', to: [priya],
+      id: 'priya-2', threadId: 'priya', from: me, ago: 3 * DAY, box: 'sent', to: [priya],
       subject: 'Re: Seed library: could you host the February swap?',
-      textBody: 'Yes, happy to. The second Sunday is best for us.\n\nMaya',
+      textBody: 'Yes, happy to. The second Sunday is best for us.\n\nMahesh',
     },
     {
       id: 'sam', from: sam, ago: 4 * DAY, box: 'inbox',
@@ -191,7 +191,7 @@ function personal(now: number): AccountData {
       textBody: 'It was the bottom bracket after all. I replaced it and trued the back wheel while I had it on the stand.\n\nCome by whenever, the kettle is on most afternoons.\n\nSam',
       attachments: [file('back-wheel.jpg', 'image/jpeg', 1_902_000)],
     },
-    { id: 'clinic', from: clinic, ago: 5 * DAY, box: 'inbox', subject: 'Reminder: check-up on 8 January at 10:20', textBody: 'Dear Maya,\n\nThis is a reminder of your check-up on Friday 8 January at 10:20.\n\nTo change the time, call the front desk at least a day before.\n\nLakeside Dental' },
+    { id: 'clinic', from: clinic, ago: 5 * DAY, box: 'inbox', subject: 'Reminder: check-up on 8 January at 10:20', textBody: 'Dear Mahesh,\n\nThis is a reminder of your check-up on Friday 8 January at 10:20.\n\nTo change the time, call the front desk at least a day before.\n\nLakeside Dental' },
     { id: 'power', from: power, ago: 6 * DAY, box: 'inbox', subject: 'December electricity bill', textBody: 'Your bill for December is ready. It is due on 15 January.\n\nThe bill is attached.', attachments: [file('bill-december.pdf', 'application/pdf', 96_400)] },
     { id: 'library', from: library, ago: 7 * DAY, box: 'inbox', subject: 'Two books are ready to collect', textBody: 'The books you reserved are at the front desk until 9 January:\n\n- A Field Guide to Himalayan Birds\n- The Tea Garden Year' },
     { id: 'asha-photos', from: asha, ago: 9 * DAY, box: 'inbox', subject: 'Roof repair, three quotes', textBody: 'I got three quotes for the roof. The middle one can start before the rain and includes the gutters.\n\nHave a look and tell me what you think.\n\nAsha', attachments: [file('roof-quotes.xlsx', 'application/vnd.ms-excel', 48_000)] },
@@ -209,16 +209,16 @@ function personal(now: number): AccountData {
     { id: 'j-seo', from: person('Growth Team', 'hi@rank-boost.example'), ago: 2 * DAY, box: 'junk', unread: true, subject: 'Quick question about your website', textBody: 'I looked at your website and found 43 errors. When can we have a call?', warning: { kind: 'spam', reasons: ['Similar messages were marked as junk.'] } },
     { id: 'j-pills', from: person('Health Offers', 'sale@pharm-offers.example'), ago: 4 * DAY, box: 'junk', subject: 'Doctors do not want you to read this', textBody: 'One simple leaf. Order now.', checks: { spf: 'fail', dkim: 'fail', dmarc: 'fail' }, warning: { kind: 'spam', reasons: ['The sender failed all sender checks.'] } },
 
-    { id: 's-sam', from: maya, ago: 5 * DAY, box: 'sent', to: [sam], subject: 'Bicycle, making a noise again', textBody: 'It clicks on every turn of the pedal. Can I bring it over this week?\n\nMaya' },
-    { id: 's-clinic', from: maya, ago: 20 * DAY, box: 'sent', to: [clinic], subject: 'New address', textBody: 'Please use this address from now on. The old one closes at the end of the year.\n\nMaya Tamang' },
+    { id: 's-sam', from: me, ago: 5 * DAY, box: 'sent', to: [sam], subject: 'Bicycle, making a noise again', textBody: 'It clicks on every turn of the pedal. Can I bring it over this week?\n\nMahesh' },
+    { id: 's-clinic', from: me, ago: 20 * DAY, box: 'sent', to: [clinic], subject: 'New address', textBody: 'Please use this address from now on. The old one closes at the end of the year.\n\nMahesh' },
 
-    { id: 'd-landlord', from: maya, ago: 7 * HOUR, box: 'drafts', to: [person('Hari Shrestha', 'hari@shrestha-homes.example')], subject: 'The kitchen window', textBody: 'Dear Hari,\n\nThe kitchen window no longer closes. Could you send someone before' },
-    { id: 'd-empty', from: maya, ago: 3 * DAY, box: 'drafts', to: [], subject: '', textBody: 'Ideas for Aama’s birthday: the blue shawl, a radio, a day by the lake' },
+    { id: 'd-landlord', from: me, ago: 7 * HOUR, box: 'drafts', to: [person('Hari Shrestha', 'hari@shrestha-homes.example')], subject: 'The kitchen window', textBody: 'Dear Hari,\n\nThe kitchen window no longer closes. Could you send someone before' },
+    { id: 'd-empty', from: me, ago: 3 * DAY, box: 'drafts', to: [], subject: '', textBody: 'Ideas for Aama’s birthday: the blue shawl, a radio, a day by the lake' },
 
     { id: 'tr-1', from: person('Parcel Point', 'noreply@parcelpoint.example'), ago: 3 * DAY, box: 'trash', subject: 'Your parcel was delivered', textBody: 'Your parcel was left with a neighbour.' },
     { id: 'tr-2', from: library, ago: 15 * DAY, box: 'trash', subject: 'Opening hours over the holidays', textBody: 'The library is closed on 1 January.' },
 
-    { id: 'a-welcome', from: person('Tamang family admin', 'admin@tamang.example'), ago: 40 * DAY, box: 'archive', subject: 'Welcome to your new mailbox', textBody: 'Hi Maya,\n\nYour mailbox is ready. It lives on the family server, which I look after.\n\nTwo things to know: as the admin I am able to read mail stored on the server, and outgoing mail passes through a relay service. If you want your new mail stored encrypted, see Settings, Encryption, and read the limits first.\n\nBikash' },
+    { id: 'a-welcome', from: person('Mail admin', 'admin@example.com'), ago: 40 * DAY, box: 'archive', subject: 'Welcome to your new mailbox', textBody: 'Hi Mahesh,\n\nYour mailbox is ready. It lives on the family server, which I look after.\n\nTwo things to know: as the admin I am able to read mail stored on the server, and outgoing mail passes through a relay service. If you want your new mail stored encrypted, see Settings, Encryption, and read the limits first.\n\nBikash' },
     { id: 'a-insurance', from: person('Alder Insurance', 'service@alderinsurance.example'), ago: 60 * DAY, box: 'archive', subject: 'Your home policy for next year', textBody: 'Your policy renews on 1 February. There is nothing you need to do.', attachments: [file('policy.pdf', 'application/pdf', 310_000)] },
 
     { id: 'f-roof', from: person('Kiran Rai', 'kiran@rai-roofing.example'), ago: 10 * DAY, box: 'house', subject: 'Quote for the roof', textBody: 'Good morning,\n\nThe quote is attached. We can start in the second week of February.\n\nKiran Rai', attachments: [file('quote-rai.pdf', 'application/pdf', 74_000)] },
@@ -227,14 +227,14 @@ function personal(now: number): AccountData {
 
   return {
     account: {
-      id: 'family', name: 'Family', email: maya.email,
+      id: 'family', name: 'Mahesh', email: me.email,
       domains: [
-        { name: 'tamang.example', status: 'working', note: null },
-        { name: 'maya-tamang.example', status: 'attention', note: 'The DKIM record is missing. Mail from this domain may land in junk. Your admin can fix it.' },
+        { name: 'example.com', status: 'working', note: null },
+        { name: 'mahesh.example', status: 'attention', note: 'The DKIM record is missing. Mail from this domain may land in junk. Your admin can fix it.' },
       ],
       identities: [
-        { id: 'i-main', name: 'Maya Tamang', email: maya.email, signature: 'Maya' },
-        { id: 'i-own', name: 'Maya Tamang', email: 'hello@maya-tamang.example', signature: 'Maya Tamang\nmaya-tamang.example' },
+        { id: 'i-main', name: 'Mahesh', email: me.email, signature: 'Mahesh' },
+        { id: 'i-own', name: 'Mahesh', email: 'hello@mahesh.example', signature: 'Mahesh\nmahesh.example' },
       ],
     },
     mailboxes: [
@@ -243,7 +243,7 @@ function personal(now: number): AccountData {
       { id: 'travel', name: 'Travel', parentId: null, role: null, sortOrder: 21 },
       { id: 'pokhara', name: 'Pokhara in March', parentId: 'travel', role: null, sortOrder: 22 },
     ],
-    emails: build(now, maya, seeds),
+    emails: build(now, me, seeds),
     subscriptions: [
       { id: 'slowweb', sender: slowWeb, description: 'A weekly letter about small websites', oneClick: true, issuesPerMonth: 4, state: 'active' },
       { id: 'maproom', sender: mapRoom, description: 'Maps and how they are made', oneClick: true, issuesPerMonth: 4, state: 'active' },
@@ -253,9 +253,9 @@ function personal(now: number): AccountData {
       { id: 'gadget', sender: person('Gadget Gazette', 'news@gadgetgazette.example'), description: 'Product news', oneClick: true, issuesPerMonth: 30, state: 'blocked' },
     ],
     aliases: [
-      { id: 'al-1', email: 'quiet-maple-47@tamang.example', label: 'Parcel Point', enabled: true, createdAt: new Date(now - 70 * DAY).toISOString(), lastMessageAt: new Date(now - 3 * DAY).toISOString(), received: 14 },
-      { id: 'al-2', email: 'early-plum-12@tamang.example', label: 'Deal Drum', enabled: true, createdAt: new Date(now - 200 * DAY).toISOString(), lastMessageAt: new Date(now - 30 * HOUR).toISOString(), received: 213 },
-      { id: 'al-3', email: 'north-gate-80@tamang.example', label: 'Festival tickets 2025', enabled: false, createdAt: new Date(now - 420 * DAY).toISOString(), lastMessageAt: null, received: 0 },
+      { id: 'al-1', email: 'quiet-maple-47@example.com', label: 'Parcel Point', enabled: true, createdAt: new Date(now - 70 * DAY).toISOString(), lastMessageAt: new Date(now - 3 * DAY).toISOString(), received: 14 },
+      { id: 'al-2', email: 'early-plum-12@example.com', label: 'Deal Drum', enabled: true, createdAt: new Date(now - 200 * DAY).toISOString(), lastMessageAt: new Date(now - 30 * HOUR).toISOString(), received: 213 },
+      { id: 'al-3', email: 'north-gate-80@example.com', label: 'Festival tickets 2025', enabled: false, createdAt: new Date(now - 420 * DAY).toISOString(), lastMessageAt: null, received: 0 },
     ],
   };
 }
@@ -263,19 +263,19 @@ function personal(now: number): AccountData {
 function tea(now: number): AccountData {
   const hotel = person('Hotel Lakshmi', 'orders@hotellakshmi.example');
   const seeds: Seed[] = [
-    { id: 'w-order', from: hotel, ago: 90 * MINUTE, box: 'inbox', unread: true, subject: 'Order for January: 12 kg', textBody: 'Namaste Maya,\n\nWe would like 12 kg of the black tea for January, in 1 kg bags, delivered before the 10th.\n\nPlease send the invoice to this address.\n\nHotel Lakshmi' },
-    { id: 'w-jonas', from: jonas, ago: 2 * DAY, box: 'inbox', subject: 'Invoice 0117, label design', textBody: 'Hi Maya,\n\nHere is the invoice for the first round.\n\nJonas', attachments: [file('invoice-0117.pdf', 'application/pdf', 44_000)] },
+    { id: 'w-order', from: hotel, ago: 90 * MINUTE, box: 'inbox', unread: true, subject: 'Order for January: 12 kg', textBody: 'Namaste Mahesh,\n\nWe would like 12 kg of the black tea for January, in 1 kg bags, delivered before the 10th.\n\nPlease send the invoice to this address.\n\nHotel Lakshmi' },
+    { id: 'w-jonas', from: jonas, ago: 2 * DAY, box: 'inbox', subject: 'Invoice 0117, label design', textBody: 'Hi Mahesh,\n\nHere is the invoice for the first round.\n\nJonas', attachments: [file('invoice-0117.pdf', 'application/pdf', 44_000)] },
     { id: 'w-garden', from: person('Ilam Growers', 'office@ilamgrowers.example'), ago: 4 * DAY, box: 'inbox', starred: true, subject: 'Samples from the upper garden', textBody: 'The samples left this morning. Lot 3 is the one to try first.' },
-    { id: 'w-sent', from: mayaTea, ago: 3 * DAY, box: 'sent', to: [hotel], subject: 'Prices for next year', textBody: 'Dear team,\n\nPrices stay the same until April.\n\nMaya Tamang\nHimal Leaf' },
+    { id: 'w-sent', from: meAtWork, ago: 3 * DAY, box: 'sent', to: [hotel], subject: 'Prices for next year', textBody: 'Dear team,\n\nPrices stay the same until April.\n\nMahesh\nHimal Leaf' },
   ];
   return {
     account: {
-      id: 'tea', name: 'Himal Leaf', email: mayaTea.email,
+      id: 'tea', name: 'Himal Leaf', email: meAtWork.email,
       domains: [{ name: 'himalleaf.example', status: 'working', note: null }],
-      identities: [{ id: 'i-tea', name: 'Maya Tamang', email: mayaTea.email, signature: 'Maya Tamang\nHimal Leaf' }],
+      identities: [{ id: 'i-tea', name: 'Mahesh', email: meAtWork.email, signature: 'Mahesh\nHimal Leaf' }],
     },
     mailboxes: [...systemMailboxes, { id: 'orders', name: 'Orders', parentId: null, role: null, sortOrder: 20 }],
-    emails: build(now, mayaTea, seeds),
+    emails: build(now, meAtWork, seeds),
     subscriptions: [],
     aliases: [],
   };
@@ -301,7 +301,7 @@ export function longEmails(now: number): Email[] {
     'Dr. Maximiliana Anastasia Featherstonehaugh-Wolfeschlegelsteinhausen, Regional Committee for Mountain Footpaths',
     'maximiliana.anastasia.featherstonehaugh-wolfeschlegelsteinhausen@regional-committee-for-mountain-footpaths.example',
   );
-  return build(now, maya, [
+  return build(now, me, [
     {
       id: 'long-1', from: longName, ago: 4 * MINUTE, box: 'inbox', unread: true, starred: true, cc: Array.from({ length: 24 }, (_, i) => person(`Committee member ${i + 1}`, `member${i + 1}@regional-committee-for-mountain-footpaths.example`)),
       subject: 'Minutes of the extraordinary meeting about the proposed rerouting of the lower footpath between the old bridge and the school, including the objections received by post, by email and in person',
@@ -321,7 +321,7 @@ export const LARGE_LIST_SIZE = 5000;
 export function manyEmails(now: number): Email[] {
   return build(
     now,
-    maya,
+    me,
     Array.from({ length: LARGE_LIST_SIZE }, (_, i): Seed => {
       const first = firstNames[i % firstNames.length] ?? '';
       const last = lastNames[i % lastNames.length] ?? '';
@@ -336,7 +336,7 @@ export function manyEmails(now: number): Email[] {
 
 export function encryptedWelcome(now: number, owner: EmailAddress): Email {
   const [email] = build(now, owner, [
-    { id: `enc-${now}`, from: person('Tamang family admin', 'admin@tamang.example'), ago: 0, box: 'inbox', unread: true, subject: 'First message after you turned encryption on', textBody: 'This sample message arrived after setup, so it is shown as stored encrypted. Lock the mailbox to see what a list looks like without the key: the sender, subject and date stay readable.' },
+    { id: `enc-${now}`, from: person('Mail admin', 'admin@example.com'), ago: 0, box: 'inbox', unread: true, subject: 'First message after you turned encryption on', textBody: 'This sample message arrived after setup, so it is shown as stored encrypted. Lock the mailbox to see what a list looks like without the key: the sender, subject and date stay readable.' },
   ]);
   return { ...(email as Email), encrypted: true };
 }
