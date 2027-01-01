@@ -45,6 +45,23 @@ function saveFile(data: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+const DOWNLOAD = '/jmap/download/{accountId}/{blobId}/{name}?accept={type}';
+
+/**
+ * The path of a server-supplied URL, for a request to this page's own origin. The URL parser
+ * decides what it means, as `fetch` would: "/\\host" and "/<tab>/host" name another host.
+ * Null when the path alone would still leave this origin.
+ */
+function ownPath(url: string): string | null {
+  const here = window.location.origin;
+  try {
+    const { pathname, search } = new URL(url, here);
+    return new URL(pathname + search, here).origin === here ? pathname + search : null;
+  } catch {
+    return null;
+  }
+}
+
 const chunks = <T>(items: T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, at) => items.slice(at * size, (at + 1) * size));
 
 const notConnected = () => Promise.reject(new MailError('unsupported', 'This isn’t available yet.'));
@@ -100,7 +117,7 @@ export function createJmapMail(options: JmapOptions) {
       for (let attempt = 0; ; attempt += 1) {
         let response: Response;
         try {
-          response = await request(path, { ...init, cache: 'no-store', credentials: 'omit', headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+          response = await request(path, { ...init, cache: 'no-store', credentials: 'omit', redirect: 'error', headers: { ...init.headers, Authorization: `Bearer ${token}` } });
         } catch {
           setOnline(false);
           throw unreachable();
@@ -166,13 +183,12 @@ export function createJmapMail(options: JmapOptions) {
         return { id, name: address.split('@')[0] || address, email: address, domains: [], identities: [] };
       });
     if (accounts.length === 0) throw new MailError('server', 'This sign-in has no mailbox.');
-    // Only the path of the server's URL is used, so the token stays on this origin.
-    const template = text(session.downloadUrl).replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '');
+    const download = text(session.downloadUrl);
     maxRequests = Math.max(1, Math.min(8, parse.number(core.maxConcurrentRequests) || 4));
     return {
       accounts,
       maxGet: Math.max(1, Math.min(500, parse.number(core.maxObjectsInGet) || 500)),
-      download: template.startsWith('/') && !template.startsWith('//') ? template : '/jmap/download/{accountId}/{blobId}/{name}?accept={type}',
+      download: download.includes('{blobId}') ? download : DOWNLOAD,
       quota: QUOTA in record(session.capabilities),
     };
   }
@@ -229,7 +245,7 @@ export function createJmapMail(options: JmapOptions) {
   }
 
   /** Builds the list rows for `threadIds` that are not cached yet. */
-  async function loadRows(accountId: Id, view: string, inMailbox: Id | undefined, matches: { emailId: Id; threadId: Id }[]): Promise<void> {
+  async function loadRows(cache: Map<string, ThreadSummary>, accountId: Id, view: string, inMailbox: Id | undefined, matches: { emailId: Id; threadId: Id }[]): Promise<void> {
     const { maxGet } = await session();
     const map = (await folders(accountId)).ids;
     const threads = (await Promise.all(chunks(matches.map((match) => match.threadId), maxGet).map((part) => call([['Thread/get', { accountId, ids: part }, 't']])))).flatMap(([answer]) => records(answer?.list));
@@ -242,7 +258,7 @@ export function createJmapMail(options: JmapOptions) {
       const inView = inMailbox ? all.filter((email) => email.mailboxIds[inMailbox]) : all;
       const last = inView.at(-1) ?? all.at(-1);
       if (!last) continue;
-      rows.set(`${view}|${text(thread.id)}`, {
+      cache.set(`${view}|${text(thread.id)}`, {
         id: text(thread.id), emailIds: all.map((email) => email.id),
         mailboxIds: Object.assign({}, ...all.map((email) => email.mailboxIds)) as Record<Id, true>,
         from: last.from, to: last.to, subject: last.subject, preview: last.preview, receivedAt: last.receivedAt,
@@ -258,9 +274,11 @@ export function createJmapMail(options: JmapOptions) {
   /** Serves the last answer while the server cannot be reached. */
   async function remember<T>(key: string, load: () => Promise<T>): Promise<T> {
     const before = epoch;
+    const asOf = version;
     try {
       const value = await load();
-      if (before === epoch) {
+      // An answer older than the last change must not replace a newer one.
+      if (before === epoch && asOf === version) {
         seen.delete(key);
         seen.set(key, value);
         if (seen.size > 100) seen.delete(seen.keys().next().value as string);
@@ -355,31 +373,40 @@ export function createJmapMail(options: JmapOptions) {
     queryThreads(accountId, filter, limit) {
       const view = `${accountId}|${JSON.stringify(filter)}`;
       return remember(`list/${view}`, async () => {
+        // A poll that sees a change replaces `rows`. What is fetched from here on may be from
+        // before that change, so it stays in the cache this load started with.
+        const cache = rows;
         const where = await condition(accountId, filter);
         if (!where) return { threads: [], total: 0 };
-        const found: Id[] = [];
+        const unique = new Set<Id>();
         let total = 0;
-        // The server may return fewer than asked, so read on until the page is full.
-        while (found.length < limit) {
+        // The server may return fewer than asked, so read on until the page is full. Mail that
+        // arrives in between shifts the positions, so an id can come back a second time.
+        for (let position = 0; position < limit; ) {
           const [answer] = await call([['Email/query', {
             accountId, filter: where, sort: [{ property: 'receivedAt', isAscending: false }], collapseThreads: true,
-            position: found.length, limit: limit - found.length, calculateTotal: true,
+            position, limit: limit - position, calculateTotal: true,
           }, 'q']]);
           const page = ids(answer?.ids);
           total = parse.number(answer?.total);
-          found.push(...page);
-          if (page.length === 0 || found.length >= total) break;
+          page.forEach((id) => unique.add(id));
+          position += page.length;
+          if (page.length === 0 || position >= total) break;
         }
+        const found = [...unique];
         const heads = await getEmails(accountId, found, ['id', 'threadId']);
         const threadOf = new Map(heads.map((head) => [text(head.id), text(head.threadId)]));
+        const listed = new Set<Id>();
         const matches = found.flatMap((emailId) => {
           const threadId = threadOf.get(emailId);
-          return threadId ? [{ emailId, threadId }] : [];
+          if (!threadId || listed.has(threadId)) return [];
+          listed.add(threadId);
+          return [{ emailId, threadId }];
         });
         const inMailbox = filter.inMailbox ? (await folders(accountId)).ids.toApp(text(where.inMailbox)) : undefined;
-        const missing = matches.filter((match) => !rows.has(`${view}|${match.threadId}`));
-        if (missing.length > 0) await loadRows(accountId, view, inMailbox, missing);
-        return { threads: matches.flatMap((match) => rows.get(`${view}|${match.threadId}`) ?? []), total };
+        const missing = matches.filter((match) => !cache.has(`${view}|${match.threadId}`));
+        if (missing.length > 0) await loadRows(cache, accountId, view, inMailbox, missing);
+        return { threads: matches.flatMap((match) => cache.get(`${view}|${match.threadId}`) ?? []), total };
       });
     },
 
@@ -403,8 +430,9 @@ export function createJmapMail(options: JmapOptions) {
     async downloadBlob(accountId, attachment) {
       const { download } = await session();
       const values: Record<string, string> = { accountId, blobId: attachment.blobId, name: attachment.name, type: 'application/octet-stream' };
-      const path = download.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(values[key] ?? ''));
-      const response = await authorized(path);
+      const fill = (template: string) => template.replace(/\{(\w+)\}/g, (_, key: string) => encodeURIComponent(values[key] ?? ''));
+      // The server's own host is its public name; only the path is used, so the token stays here.
+      const response = await authorized(ownPath(fill(download)) ?? fill(DOWNLOAD));
       let data: ArrayBuffer;
       try {
         data = await response.arrayBuffer();

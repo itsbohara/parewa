@@ -65,7 +65,7 @@ export function createOAuth(options: OAuthOptions) {
   async function metadata(): Promise<{ issuer: string; authorize: URL }> {
     let found: { issuer?: unknown; authorization_endpoint?: unknown };
     try {
-      const response = await request('/.well-known/oauth-authorization-server', { cache: 'no-store' });
+      const response = await request('/.well-known/oauth-authorization-server', { cache: 'no-store', redirect: 'error' });
       if (!response.ok) throw unreachable();
       found = (await response.json()) as typeof found;
     } catch {
@@ -82,7 +82,7 @@ export function createOAuth(options: OAuthOptions) {
   async function token(body: Record<string, string>): Promise<{ status: number; body: TokenResponse }> {
     try {
       const response = await request('/auth/token', {
-        method: 'POST', cache: 'no-store', credentials: 'omit',
+        method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ client_id: options.clientId, ...body }).toString(),
       });
@@ -103,8 +103,10 @@ export function createOAuth(options: OAuthOptions) {
   }
 
   function end(): MailError {
+    // Without a token there is no session to lose: this is a request that outlived sign-out.
+    const signedIn = storedRefresh() !== null;
     forget();
-    onEnd();
+    if (signedIn) onEnd();
     return new MailError('auth', 'Your session has ended. Sign in again.');
   }
 
@@ -132,6 +134,8 @@ export function createOAuth(options: OAuthOptions) {
       onEnd = listener;
     },
     signedIn: () => storedRefresh() !== null,
+    /** Drops this tab's tokens without revoking them: another tab is still using the grant. */
+    drop: forget,
 
     /** Leaves the page for the server's sign-in screen. */
     async start(): Promise<void> {
@@ -189,7 +193,7 @@ export function createOAuth(options: OAuthOptions) {
       if (!refreshToken) return;
       try {
         await request('/auth/revoke', {
-          method: 'POST', credentials: 'omit', keepalive: true,
+          method: 'POST', credentials: 'omit', keepalive: true, redirect: 'error',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ client_id: options.clientId, token: refreshToken }).toString(),
         });

@@ -7,7 +7,7 @@ import { Drawer, Sidebar } from './components/Sidebar';
 import { ShortcutsDialog } from './components/Shortcuts';
 import { Toasts } from './components/Toasts';
 import { Page } from './components/Page';
-import { EmptyState, ErrorState, Loading } from './components/ui';
+import { Button, EmptyState, ErrorState, Loading } from './components/ui';
 import { mail, type Account } from './mail';
 import { MailScreen } from './screens/MailScreen';
 import { Settings } from './screens/Settings';
@@ -32,10 +32,24 @@ export function App() {
   );
 }
 
+/** The tokens in this browser are cleared at once, whether or not the server can be reached. */
+function signOut(): void {
+  closeComposer();
+  void mail.signOut();
+  endSession();
+  navigate({ name: 'mailbox', mailboxId: 'inbox', threadId: null });
+}
+
 function SignedIn() {
   const accounts = useResource('accounts', () => mail.getAccounts());
   if (accounts.status === 'loading') return <main className="boot"><Loading label="Opening your mail" rows={3} /></main>;
-  if (accounts.status === 'error') return <main className="boot"><ErrorState what="your accounts" error={accounts.error} onRetry={accounts.reload} /></main>;
+  if (accounts.status === 'error') {
+    return (
+      <main className="boot">
+        <ErrorState what="your accounts" error={accounts.error} onRetry={accounts.reload} other={<Button variant="quiet" onClick={signOut}>Sign out</Button>} />
+      </main>
+    );
+  }
   return <Shell accounts={accounts.data} />;
 }
 
@@ -85,12 +99,6 @@ function Shell({ accounts }: { accounts: Account[] }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const signOut = () => {
-    closeComposer();
-    void mail.signOut();
-    endSession();
-    navigate({ name: 'mailbox', mailboxId: 'inbox', threadId: null });
-  };
   const sidebar = { account, accounts, mailboxes: mailboxes.data ?? [], route, onSignOut: signOut };
   const openMenu = () => setMenu(true);
   const reading = (route.name === 'mailbox' || route.name === 'search') && route.threadId !== null;

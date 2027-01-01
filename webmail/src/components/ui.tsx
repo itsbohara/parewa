@@ -227,10 +227,10 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function ErrorState({ what, error, onRetry }: { what: string; error: MailError; onRetry: () => void }) {
+export function ErrorState({ what, error, onRetry, other }: { what: string; error: MailError; onRetry: () => void; other?: ReactNode }) {
   return (
     <div role="alert">
-      <EmptyState title={error.code === 'offline' ? 'Not available offline' : `Couldn’t load ${what}`} action={<Button onClick={onRetry}>Try again</Button>}>
+      <EmptyState title={error.code === 'offline' ? 'Not available offline' : `Couldn’t load ${what}`} action={<><Button onClick={onRetry}>Try again</Button>{other}</>}>
         {error.message}
       </EmptyState>
     </div>

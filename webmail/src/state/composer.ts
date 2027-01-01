@@ -33,7 +33,8 @@ const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`,
 function plainText(email: Email): string {
   if (email.textBody !== null) return email.textBody;
   const page = new DOMParser().parseFromString(email.htmlBody ?? '', 'text/html');
-  return (page.body.textContent ?? '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  // Line by line: a pattern like `\s*\n\s*` takes quadratic time on a long run of spaces.
+  return (page.body.textContent ?? '').replace(/[ \t]+/g, ' ').split('\n').map((line) => line.trim()).filter(Boolean).join('\n');
 }
 
 export function replyDraft(account: Account, email: Email, kind: 'reply' | 'replyAll' | 'forward'): Draft {

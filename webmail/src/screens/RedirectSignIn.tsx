@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mark } from '../components/Mark';
 import { Button } from '../components/ui';
 import { mail, type Account } from '../mail';
@@ -9,6 +9,15 @@ import { signInNotice } from '../state/signInNotice';
 export function RedirectSignIn({ onSignedIn }: { onSignedIn: (accounts: Account[]) => void }) {
   const [busy, setBusy] = useState(false);
   const notice = signInNotice.use();
+
+  // Back from the server's page can restore this one as it was left, button disabled.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, []);
 
   const submit = async () => {
     setBusy(true);

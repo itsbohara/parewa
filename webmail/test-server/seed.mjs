@@ -112,6 +112,8 @@ export async function seed(url, accounts, { bulk }) {
   add(box.junk, 7, { from: 'Prize <prize@example.net>', subject: 'You won a pelican', text: 'Claim it now.' });
   add(box.trash, 8, { from: 'Old <old@example.net>', subject: 'Thrown away pelican', text: 'Gone.' }, seen);
   add(box.roof, 60, { from: 'Nabin Karki <nabin@example.org>', subject: 'Slates', text: 'Slates arrive next week.' }, seen);
+  // An image between two pieces of text, as phone mail programs send one.
+  add(box.projects, 63, { from: 'Maya <maya@example.org>', subject: 'Sketch inside', text: 'Before the sketch.', attachments: [{ type: 'image/png', name: 'sketch.png', disposition: 'inline', body: 'not really a picture' }, { type: 'text/plain', body: 'After the sketch.' }] }, seen);
   add(box.deep, 61, { from: 'Nabin Karki <nabin@example.org>', subject: 'Second quote', text: 'A cheaper one.' }, seen);
   add(box.nepali, 62, { from: 'आमा <ama@example.org>', subject: 'फोटोहरू', text: 'फोटो पठाइदेऊ है।' }, seen);
   for (let n = bulk; n > 0; n -= 1) {

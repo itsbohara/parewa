@@ -133,6 +133,17 @@ describe('reading', () => {
     expect(file?.data.size).toBe('<script>alert(1)</script>'.length);
   });
 
+  it('lists an image that sits inside the text', async () => {
+    const folder = (await asha.client.getMailboxes(id)).find((box) => box.name === 'Projects')?.id as string;
+    const [thread] = (await asha.client.queryThreads(id, { inMailbox: folder }, 10)).threads;
+    const email = (await asha.client.getThread(id, thread?.id as string)).emails[0];
+    expect(email?.textBody).toMatch(/Before the sketch\.[^]*After the sketch\./);
+    expect(email?.attachments.map((file) => file.name)).toEqual(['sketch.png']);
+    await asha.client.downloadBlob(id, email?.attachments[0] as NonNullable<typeof email>['attachments'][number]);
+    expect(asha.saved.at(-1)?.data.size).toBe('not really a picture'.length);
+    asha.saved.length = 0;
+  });
+
   it('searches, in Nepali too, leaving Trash and Junk out', async () => {
     const find = async (filter: Parameters<typeof asha.client.queryThreads>[1]) => (await asha.client.queryThreads(id, filter, 50)).threads.map((thread) => thread.subject);
     await expect.poll(() => find({ text: 'दसैंमा' }), { timeout: 30_000 }).toEqual(['दसैंको भेटघाट']);
@@ -186,6 +197,16 @@ describe('while signed in', () => {
     await asha.poll();
     expect(asha.client.isOnline()).toBe(true);
     expect((await asha.client.queryThreads(id, { inMailbox: 'archive' }, 10)).total).toBe(0);
+  });
+
+  it('accepts the last refresh token again for a moment, so a reload mid-refresh stays signed in', async () => {
+    const before = sessionStorage.getItem('parewa.oauth') as string;
+    await asha.auth.renew(await asha.auth.accessToken());
+    // The reloaded page never got the new token, and asks again with the old one.
+    sessionStorage.setItem('parewa.oauth', before);
+    await asha.auth.renew(await asha.auth.accessToken());
+    expect(asha.auth.signedIn()).toBe(true);
+    expect((await inbox()).length).toBeGreaterThan(0);
   });
 
   it('refreshes a refused access token, then ends a revoked session', async () => {

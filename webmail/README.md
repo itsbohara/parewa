@@ -45,6 +45,8 @@ Sign in and out, accounts, mailboxes with counts and folders, conversation lists
 Not connected, so hidden: writing, sending, drafts editing, move, archive, delete, star, mark read, new folders, aliases, newsletter senders, encryption, signatures and remote images. Opening a message does **not** mark it read.
 
 - **Plain text only.** For HTML-only mail the text is taken out of the HTML and a note says so. HTML is not rendered until it has a tested sanitizer (step 3). Nothing remote is loaded.
+- **Web addresses in a message are shown as text,** not links. One written with non-Latin or hidden characters is shown the way a browser would read it (`xn--…`, `%…`).
+- **Attachments** are saved, never opened. Programs, and files a browser would run script from (`.html`, `.svg` and similar), ask first.
 - **Changes** are found by polling every 30 seconds while the tab is visible, and on focus. Push over EventSource would need a streamed `fetch`, because `EventSource` can't send a token.
 - **Folders** deeper than two levels are shown directly under their top folder.
 - A folder full of thousands of messages loads in pages; dragging the scrollbar to the far end fetches everything above it.
@@ -58,6 +60,7 @@ OAuth 2.0 authorization code flow with PKCE (S256). "Sign in" goes to Stalwart's
 | Access token | Memory | Until the page is closed or reloaded; Stalwart expires it after 1 hour |
 | Refresh token | `sessionStorage` | Until sign-out or the tab closes (a browser that restores tabs may restore it). Stalwart drops it after 30 days unused, and replaces it at each use |
 | PKCE verifier and state | `sessionStorage` | One redirect |
+| A random id for the tab | `sessionStorage` | The tab |
 | Which account is open; signed in or not | `sessionStorage` | The tab |
 | Theme, density, pane widths, shortcuts | `localStorage` | Until cleared |
 
@@ -66,42 +69,62 @@ Mail is kept in memory only. Sign-out revokes the grant on the server; if the se
 Limits worth knowing:
 
 - **The token could do more than this app does.** Stalwart has no read-only scope: `urn:ietf:params:oauth:scope:mail` also allows changing and sending mail. Read only is enforced by this client, which refuses every JMAP method outside a short list.
-- A script injected into the page could read the refresh token. Builds carry a Content Security Policy that allows only their own origin, and server text is never inserted as HTML.
-- A duplicated tab copies the refresh token. When both have refreshed, Stalwart sees a reused token and ends the session in both.
+- A script injected into the page could read the refresh token and send it away. Builds carry a Content Security Policy that allows only their own origin for scripts and requests, but **CSP does not stop a script from leaving the page** for another address with the token in it. The real protection is that server text is never inserted as HTML.
+- A duplicated tab copies the refresh token, and two tabs using it would end the session in both. The copy notices (with [Web Locks](https://developer.mozilla.org/docs/Web/API/Web_Locks_API)), drops its copy and asks to sign in.
+- A reload while a token is being renewed keeps the session: Stalwart 1.3.2 accepts the previous refresh token again for a short while (it did after 45 seconds, and did not after 75).
 
 ## Serving it behind Caddy
 
-Not part of the v0.1 stack, which is unchanged. The app and the requests it makes share one origin, so Stalwart needs no CORS. Sign-in happens on `MAIL_HOSTNAME`; only four paths are passed through on the webmail name. With `dist/` from `npm run build` mounted at `/srv/webmail`:
+Not part of the v0.1 stack, which is unchanged. The app and the requests it makes share one origin, so Stalwart needs no CORS. Sign-in happens on `MAIL_HOSTNAME`; only four paths are passed through on the webmail name.
 
-```
-{$WEBMAIL_HOSTNAME} {
-	header {
-		Content-Security-Policy "frame-ancestors 'none'"
-		Referrer-Policy no-referrer
-		X-Content-Type-Options nosniff
-		Strict-Transport-Security "max-age=31536000"
-	}
-	@stalwart path /jmap/* /auth/token /auth/revoke /.well-known/oauth-authorization-server
-	handle @stalwart {
-		reverse_proxy https://stalwart:443 {
-			transport http {
-				tls_server_name {$MAIL_HOSTNAME}
-			}
-		}
-	}
-	handle {
-		root * /srv/webmail
-		file_server
-	}
-}
-```
+Give it **a hostname of its own**, here `new.example.com`, with a DNS record pointing at the server. Don't use `{$WEBMAIL_HOSTNAME}`: that name already belongs to SnappyMail in [`config/caddy/Caddyfile`](../config/caddy/Caddyfile), which you still need for sending. A second block for the same name makes Caddy refuse the whole file (`ambiguous site definition`), and the next restart would take the mail site down with it.
+
+1. Build with `npm ci && npm run build` in `webmail/`.
+2. Add this line under the `caddy` service's `volumes:` in `compose.yaml`. It has to be that file: `parewa` commands read no override file, so a mount kept elsewhere is lost when they recreate Caddy.
+
+   ```yaml
+         - ./webmail/dist:/srv/webmail:ro
+   ```
+
+3. Append this to `config/caddy/Caddyfile`, with your own hostname on the first line:
+
+   ```caddyfile
+   new.example.com {
+   	header {
+   		Content-Security-Policy "frame-ancestors 'none'"
+   		Referrer-Policy no-referrer
+   		X-Content-Type-Options nosniff
+   		Strict-Transport-Security "max-age=31536000"
+   	}
+   	@stalwart path /jmap/* /auth/token /auth/revoke /.well-known/oauth-authorization-server
+   	handle @stalwart {
+   		reverse_proxy https://stalwart:443 {
+   			transport http {
+   				tls_server_name {$MAIL_HOSTNAME}
+   			}
+   		}
+   	}
+   	handle {
+   		root * /srv/webmail
+   		file_server
+   	}
+   }
+   ```
+
+4. Check the file **before** anything restarts, from the Parewa Mail folder. Only go on if it ends with `Valid configuration`:
+
+   ```sh
+   docker compose exec -T caddy caddy validate --adapter caddyfile --config - < config/caddy/Caddyfile
+   ```
+
+5. Apply it: `docker compose up -d --force-recreate caddy`.
 
 Then register the webmail once, as the administrator (the redirect address must match exactly, with the trailing slash):
 
 ```sh
 stalwart-cli create OAuthClient --field clientId=parewa-webmail \
   --field description='Parewa Mail webmail' \
-  --field 'redirectUris={"https://webmail.example.com/":true}' \
+  --field 'redirectUris={"https://new.example.com/":true}' \
   --field 'scopes={"mail":true}'
 ```
 

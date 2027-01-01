@@ -13,7 +13,10 @@ import type { Backend } from './types';
 export const backend: Backend = {
   SignInScreen: SignIn,
   Tools: StateSwitcher,
-  parts: { Aliases, Senders, Composer, UnlockDialog, EncryptionSettings },
+  parts: {
+    Aliases, Senders, Composer, UnlockDialog, EncryptionSettings,
+    notes: { linksClosed: 'in this prototype', downloaded: (name) => `Mock download of ${name} finished. No file was saved.` },
+  },
   // `?state=offline` opens signed in with that condition on. See the README.
   async boot() {
     const state = new URLSearchParams(window.location.search).get('state');

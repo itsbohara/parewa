@@ -26,8 +26,32 @@ export const displayName = (address: EmailAddress | undefined) => address?.name 
 export const peopleList = (addresses: EmailAddress[]) => addresses.map(displayName).join(', ');
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-const risky = /\.(exe|scr|bat|cmd|js|msi|vbs|apk|jar|com|ps1|sh|hta|lnk)$/i;
-export const isRiskyFile = (attachment: Attachment) => risky.test(attachment.name);
+const program = /\.(exe|scr|bat|cmd|js|msi|vbs|apk|jar|com|ps1|sh|hta|lnk)$/i;
+/** A browser runs the scripts in these when a saved copy is opened. */
+const webPage = /\.(html?|xhtml|xht|shtml|mht|mhtml|svgz?|xml)$/i;
+
+export function riskOf(attachment: Attachment): 'program' | 'webPage' | null {
+  if (program.test(attachment.name)) return 'program';
+  return webPage.test(attachment.name) ? 'webPage' : null;
+}
+
+/**
+ * Splits off the earlier messages quoted at the end: from the first line starting with ">",
+ * with its "On … wrote:" line and the blank lines before it. One pass over the text: a
+ * sender chooses it, so it must not be matched with anything that can backtrack.
+ */
+export function splitQuote(text: string): [own: string, quoted: string] {
+  let at = text.startsWith('>') ? 0 : text.indexOf('\n>') + 1;
+  if (at === 0 && !text.startsWith('>')) return [text, ''];
+  if (at > 1) {
+    const start = text.lastIndexOf('\n', at - 2) + 1;
+    const before = text.slice(start, at - 1);
+    if (before.length > 'On  wrote:'.length && before.startsWith('On ') && before.endsWith(' wrote:')) at = start;
+  }
+  let end = at;
+  while (end > 0 && text[end - 1] === '\n') end -= 1;
+  return [text.slice(0, end), text.slice(at).trim()];
+}
 
 export const isValidEmail = (text: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;.]+$/.test(text);
 

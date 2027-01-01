@@ -38,4 +38,6 @@ jobs:
       - name: JMAP client against a real Stalwart
         run: npm run test:stalwart
       - run: npm run build
+      - name: No mock wording in the real-server build
+        run: '! grep -rE "Mock download|Mock only|in this prototype" dist'
       - run: npm run build:mock

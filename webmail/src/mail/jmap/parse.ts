@@ -3,6 +3,9 @@
  * checked for its type, bounded, and stripped of characters that could disguise it.
  */
 import type { Attachment, Email, EmailAddress, Id, Keyword, Mailbox, MailboxRole } from '../types';
+import { htmlToText } from './htmlText';
+
+export { htmlToText };
 
 export type Json = Record<string, unknown>;
 
@@ -23,7 +26,11 @@ export const line = (value: unknown, limit = 500): string => text(value).replace
 
 /** A file name safe to show and to suggest for saving. */
 export function fileName(value: unknown): string {
-  const name = line(value, 1000).replace(/[/\\:*?"<>|]/g, '_').replace(/^\.+/, '').replace(/[. ]+$/, '');
+  const cleaned = line(value, 1000).replace(/[/\\:*?"<>|]/g, '_').replace(/^\.+/, '');
+  // Not `[. ]+$`, which takes quadratic time on a long run of dots.
+  let end = cleaned.length;
+  while (end > 0 && (cleaned[end - 1] === '.' || cleaned[end - 1] === ' ')) end -= 1;
+  const name = cleaned.slice(0, end);
   if (name.length <= 150) return name || 'attachment';
   // Keep the extension: it says what opening the file will do.
   const extension = /\.[^.]{1,20}$/.exec(name)?.[0] ?? '';
@@ -91,20 +98,6 @@ export function mailboxes(found: unknown): { list: Mailbox[]; ids: MailboxIds } 
   };
 }
 
-const BLOCKS = 'address,article,aside,blockquote,br,caption,dd,details,div,dl,dt,figure,footer,h1,h2,h3,h4,h5,h6,header,hr,li,main,nav,ol,p,pre,section,summary,table,tr,ul';
-
-/**
- * The readable text of an HTML body. `DOMParser` builds an inert document: nothing
- * runs and nothing is fetched. The HTML itself is then thrown away.
- */
-export function htmlToText(html: string): string {
-  const page = new DOMParser().parseFromString(html, 'text/html');
-  page.querySelectorAll('script,style,head,title,noscript,template,svg,[hidden]').forEach((node) => node.remove());
-  page.querySelectorAll(BLOCKS).forEach((node) => node.append('\n'));
-  page.querySelectorAll('td,th').forEach((node) => node.append(' '));
-  return (page.body.textContent ?? '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-}
-
 /** Properties for a list row. */
 export const SUMMARY = ['id', 'threadId', 'mailboxIds', 'keywords', 'from', 'to', 'subject', 'receivedAt', 'preview', 'hasAttachment'];
 /** Properties for reading a message. */
@@ -127,7 +120,7 @@ export function email(found: Json, mailboxIds: MailboxIds): Email {
         return text(value.value);
       });
   const plain = read(found.textBody, 'text/plain');
-  const html = plain.length === 0 ? read([...list(found.textBody), ...list(found.htmlBody)].filter(unique()), 'text/html') : [];
+  const html = plain.length === 0 ? read([...list(found.textBody), ...list(found.htmlBody)].filter(unique('partId')), 'text/html') : [];
   const body = (plain.length > 0 ? plain.join('\n\n') : htmlToText(html.join('\n'))).replace(/\r\n?/g, '\n');
 
   return {
@@ -141,17 +134,27 @@ export function email(found: Json, mailboxIds: MailboxIds): Email {
     htmlBody: null,
     htmlOnly: !encrypted && html.length > 0,
     truncated: cut,
-    attachments: encrypted ? [] : records(found.attachments).filter((part) => typeof part.blobId === 'string').map(
-      (part): Attachment => ({ blobId: String(part.blobId), name: fileName(part.name), type: mediaType(part.type), size: number(part.size) }),
-    ),
+    attachments: encrypted ? [] : files(found),
     checks: null, warning: null, subscriptionId: null, encrypted: false, keyLost: false, sendError: null,
   };
 }
 
-function unique() {
+/**
+ * What can be downloaded. An image between two text parts is listed by the server only in
+ * `textBody` or `htmlBody` (RFC 8621, section 4.1.4), and the text shown here would lose it.
+ */
+function files(found: Json): Attachment[] {
+  const inline = [...records(found.textBody), ...records(found.htmlBody)].filter((part) => !['text/plain', 'text/html'].includes(text(part.type).toLowerCase()));
+  return [...records(found.attachments), ...inline]
+    .filter((part) => typeof part.blobId === 'string')
+    .filter(unique('blobId'))
+    .map((part): Attachment => ({ blobId: String(part.blobId), name: fileName(part.name), type: mediaType(part.type), size: number(part.size) }));
+}
+
+function unique(key: 'partId' | 'blobId') {
   const seen = new Set<string>();
   return (part: unknown) => {
-    const id = text(record(part).partId);
+    const id = text(record(part)[key]);
     return seen.has(id) ? false : Boolean(seen.add(id));
   };
 }

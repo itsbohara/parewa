@@ -1,13 +1,14 @@
 import { AlertTriangle, CalendarDays, Download, File, FileSpreadsheet, FileText, Image, RotateCw, type LucideIcon } from 'lucide-react';
+import { backend } from '#backend';
 import { createElement, useState } from 'react';
 import { mail, type Attachment, type Id } from '../mail';
-import { count, fileSize, isRiskyFile } from '../state/format';
+import { count, fileSize, riskOf } from '../state/format';
 import { toMailError } from '../state/resource';
 import { showToast } from '../state/toasts';
 import { ConfirmDialog } from './ui';
 
 function iconFor(attachment: Attachment): LucideIcon {
-  if (isRiskyFile(attachment)) return AlertTriangle;
+  if (riskOf(attachment)) return AlertTriangle;
   if (attachment.type.startsWith('image/')) return Image;
   if (attachment.type === 'application/pdf') return FileText;
   if (attachment.type === 'text/calendar') return CalendarDays;
@@ -21,14 +22,15 @@ export const FileIcon = ({ attachment, size }: { attachment: Attachment; size: n
 function AttachmentItem({ accountId, attachment }: { accountId: Id; attachment: Attachment }) {
   const [state, setState] = useState<{ status: 'idle' | 'busy' } | { status: 'failed'; reason: string }>({ status: 'idle' });
   const [asking, setAsking] = useState(false);
-  const risky = isRiskyFile(attachment);
+  const risk = riskOf(attachment);
+  const risky = risk !== null;
 
   const download = async () => {
     setState({ status: 'busy' });
     try {
       await mail.downloadBlob(accountId, attachment);
       setState({ status: 'idle' });
-      if (mail.isSample) showToast({ message: `Mock download of ${attachment.name} finished. No file was saved.` });
+      if (backend.parts) showToast({ message: backend.parts.notes.downloaded(attachment.name) });
     } catch (error) {
       setState({ status: 'failed', reason: toMailError(error).message });
     }
@@ -46,14 +48,17 @@ function AttachmentItem({ accountId, attachment }: { accountId: Id; attachment: 
         <span className="attachment-text">
           <span className="attachment-name" title={attachment.name}>{attachment.name}</span>
           <span className="attachment-meta" role={failed ? 'alert' : undefined}>
-            {failed ? `${state.reason} Try again` : state.status === 'busy' ? 'Downloading' : risky ? 'Can run code on your device' : fileSize(attachment.size)}
+            {failed ? `${state.reason} Try again` : state.status === 'busy' ? 'Downloading' : risk === 'program' ? 'Can run code on your device' : risk === 'webPage' ? 'Can run scripts when opened' : fileSize(attachment.size)}
           </span>
         </span>
         {failed ? <RotateCw size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
       </button>
       {asking && (
         <ConfirmDialog title="Download this file?" action="Download anyway" onConfirm={() => void download()} onClose={() => setAsking(false)}>
-          <p><strong className="break">{attachment.name}</strong> is a program, not a document. Opening it can harm your device. Only continue if you expected it.</p>
+          <p>
+            <strong className="break">{attachment.name}</strong>
+            {risk === 'program' ? ' is a program, not a document. Opening it can harm your device.' : ' is a web page or drawing that can run scripts when opened, for example to show a false sign-in form.'} Only continue if you expected it.
+          </p>
         </ConfirmDialog>
       )}
     </li>
@@ -64,7 +69,7 @@ export function Attachments({ accountId, attachments }: { accountId: Id; attachm
   if (attachments.length === 0) return null;
   return (
     <section className="attachments" aria-label={count(attachments.length, 'attachment')}>
-      <ul>{attachments.map((attachment) => <AttachmentItem key={attachment.blobId} accountId={accountId} attachment={attachment} />)}</ul>
+      <ul>{attachments.map((attachment, index) => <AttachmentItem key={`${index}-${attachment.blobId}`} accountId={accountId} attachment={attachment} />)}</ul>
     </section>
   );
 }

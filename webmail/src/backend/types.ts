@@ -19,6 +19,8 @@ export interface Backend {
     Composer: typeof Composer;
     UnlockDialog: typeof UnlockDialog;
     EncryptionSettings: typeof EncryptionSettings;
+    /** Said where something only pretends to happen. */
+    notes: { linksClosed: string; downloaded: (name: string) => string };
   } | null;
   /** Development tools shown over the app. */
   Tools: ComponentType;
